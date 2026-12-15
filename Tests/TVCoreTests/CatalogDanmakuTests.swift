@@ -10,6 +10,76 @@ import Testing
     #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉莲", in: [original, CatalogDanmakuAnime(id: "3", title: original.title, type: "Movie")]) == nil)
 }
 
+// A provider title that differs by a typo or naming variant may still match, but only as
+// one clear winner: Dice similarity at least 0.80, leading the runner-up by at least 0.10,
+// with season and title numbers and split/edition qualifiers in agreement.
+@Test func catalogAutomaticDanmakuFallsBackToOneClearFuzzyTitleMatch() {
+    func candidates(_ title: String, year: String? = nil, source: DanmakuProvider = .automatic,
+                    _ results: [CatalogDanmakuAnime]) -> [String] {
+        CatalogDanmakuMatcher.animeCandidates(title: title, year: year, source: source, in: results)
+            .map { anime in anime.id }
+    }
+    func result(_ id: String, _ title: String, source: String = "bilibili",
+                year: String? = nil) -> CatalogDanmakuAnime {
+        CatalogDanmakuAnime(id: id, title: title, source: source, year: year)
+    }
+
+    // An exact title always wins; the fuzzy fallback only runs with no exact match.
+    #expect(candidates("abcdefghij", [result("exact", "abcdefghij"),
+                                       result("fuzzy", "abcdefghix")]) == ["exact"])
+    // Ambiguous exact years stay ambiguous instead of falling through to a fuzzy winner.
+    #expect(candidates("abcdefghij", [result("old", "abcdefghij", year: "2020"),
+                                       result("new", "abcdefghij", year: "2024"),
+                                       result("fuzzy", "abcdefghix", year: "2020")]) == [])
+
+    // Dice similarity of exactly 0.80 is enough for a lone candidate.
+    #expect(candidates("葬送的芙莉莲", [result("boundary", "葬送的芙莉连"),
+                                         result("far", "完全不同的作品")]) == ["boundary"])
+    // Below 0.80, and short titles where one character is most of the title, never match.
+    #expect(candidates("葬送的芙莉莲", [result("below", "葬送的莲")]) == [])
+    #expect(candidates("三体", [result("short", "三体人")]) == [])
+
+    // The winner must lead the runner-up by 0.10: 0.89 against 0.78 passes,
+    // 0.89 against 0.83 and an equal top score do not.
+    #expect(candidates("abcdefghij", [result("best", "abcdefghix"),
+                                       result("runner", "abcdefghxy")]) == ["best"])
+    let longTitle = "甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申"
+    #expect(candidates(longTitle, [result("best", "甲乙丙丁戊己庚辛壬癸子丑寅卯龙巳午未申"),
+                                    result("runner", "甲乙丙丁戊己庚辛壬癸子丑寅卯龙巳午未酉")]) == [])
+    #expect(candidates("abcdefghij", [result("one", "abcdefghix"),
+                                       result("two", "abcdefghix")]) == [])
+    // A duplicated row is not its own runner-up.
+    #expect(candidates("abcdefghij", [result("best", "abcdefghix"),
+                                       result("best", "abcdefghix")]) == ["best"])
+
+    // Season numbers must agree however they are written, and the season unit matters.
+    #expect(candidates("某部作品的长标题第二季", [result("season", "某部作品的长标题第2季")]) == ["season"])
+    #expect(candidates("某部作品的长标题第二季", [result("season", "某部作品的长标题第三季")]) == [])
+    #expect(candidates("某部作品的长标题第二季", [result("cour", "某部作品的长标题第2期")]) == [])
+    #expect(candidates("某部作品的长标题", [result("season", "某部作品的长标题第2季")]) == [])
+    #expect(candidates("abcdefghij Season 2", [result("season", "abcdefghij Season II")]) == ["season"])
+    #expect(candidates("abcdefghij Part II", [result("part", "abcdefghij Part 2")]) == ["part"])
+    #expect(candidates("abcdefghij Part II", [result("part", "abcdefghij Part III")]) == [])
+
+    // Other numbers in the title must agree too, in Arabic or Chinese numerals.
+    #expect(candidates("abcdefghij2", [result("number", "abcdefghij3")]) == [])
+    #expect(candidates("abcdefghij02", [result("number", "abcdefghij2")]) == ["number"])
+    #expect(candidates("三人行必有我师焉", [result("number", "四人行必有我师焉")]) == [])
+
+    // Split and edition qualifiers must agree.
+    #expect(candidates("某部作品的长标题剧场版", [result("tv", "某部作品的长标题")]) == [])
+    #expect(candidates("某部作品的长标题剧场版", [result("movie", "某部作品的长标提剧场版")]) == ["movie"])
+
+    // Year and provider filters apply to fuzzy matches exactly as to exact ones.
+    #expect(candidates("葬送的芙莉莲", year: "2024", [result("dated", "葬送的芙莉连", year: "2023")]) == [])
+    #expect(candidates("葬送的芙莉莲", year: "2023", [result("dated", "葬送的芙莉连", year: "2023")]) == ["dated"])
+    #expect(candidates("葬送的芙莉莲", year: "2024", [result("dated", "葬送的芙莉连 (2023)")]) == [])
+    #expect(candidates("葬送的芙莉莲", source: .bilibili,
+                       [result("other", "葬送的芙莉连", source: "tencent")]) == [])
+    #expect(candidates("葬送的芙莉莲", source: .bilibili,
+                       [result("aggregated", "葬送的芙莉连", source: "aggregator")]) == ["aggregated"])
+}
+
 @Test func catalogAutomaticDanmakuUnderstandsEpisodeNumbersWithoutGuessingSpecialsOrQuality() {
     for (name, expected) in [("1",1), ("第01集",1), ("第十二话",12), ("第两百零一集",201), ("EP. 02",2), ("Episode 3 - title",3)] {
         #expect(CatalogDanmakuMatcher.episodeNumber(name) == expected)
