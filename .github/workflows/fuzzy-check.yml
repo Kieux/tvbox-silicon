@@ -16,3 +16,15 @@ jobs:
 
 
 
+  parse:
+    runs-on: ubuntu-latest
+    container: swift:latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: swiftc -parse Sources/TVCore/CatalogDanmaku.swift Tests/TVCoreTests/CatalogDanmakuTests.swift
+
+
+
+
+
+
