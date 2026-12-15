@@ -6,29 +6,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swift --version
-      - name: Stub vendor binary targets
+      - name: Stub vendor binary targets and drop MLX
         run: |
           python3 - <<'PY'
-          import os, plistlib, subprocess
+          import os, plistlib, re, subprocess
           for name in ["FFmpeg", "LibASS", "MPV", "SherpaOnnx"]:
               for path in [f"Vendor/{name}", f"Vendor/{name}/{name}.xcframework"]:
                   if os.path.islink(path) or os.path.isfile(path): os.remove(path)
               libs = []
               for arch in ["arm64", "x86_64"]:
                   ident = f"macos-{arch}"
-                  fw = f"Vendor/{name}/{name}.xcframework/{ident}/{name}.framework"
-                  os.makedirs(f"{fw}/Headers", exist_ok=True)
-                  os.makedirs(f"{fw}/Modules", exist_ok=True)
+                  slice_dir = f"Vendor/{name}/{name}.xcframework/{ident}"
+                  os.makedirs(f"{slice_dir}/Headers", exist_ok=True)
                   open("/tmp/stub.c", "w").write("int tvbox_stub(void){return 0;}\n")
                   subprocess.run(["cc", "-arch", arch, "-c", "/tmp/stub.c", "-o", "/tmp/stub.o"], check=True)
-                  subprocess.run(["libtool", "-static", "-o", f"{fw}/{name}", "/tmp/stub.o"], check=True)
-                  open(f"{fw}/Headers/{name}.h", "w").write("int tvbox_stub(void);\n")
-                  open(f"{fw}/Modules/module.modulemap", "w").write(f'module {name} {{ header "{name}.h" export * }}\n')
-                  with open(f"{fw}/Info.plist", "wb") as f:
-                      plistlib.dump({"CFBundleExecutable": name, "CFBundleIdentifier": f"stub.{name}", "CFBundleName": name, "CFBundlePackageType": "FMWK"}, f)
-                  libs.append({"LibraryIdentifier": ident, "LibraryPath": f"{name}.framework", "SupportedArchitectures": [arch], "SupportedPlatform": "macos"})
+                  subprocess.run(["libtool", "-static", "-o", f"{slice_dir}/lib{name}.a", "/tmp/stub.o"], check=True)
+                  open(f"{slice_dir}/Headers/{name}.h", "w").write("int tvbox_stub(void);\n")
+                  libs.append({"HeadersPath": "Headers", "LibraryIdentifier": ident, "LibraryPath": f"lib{name}.a", "SupportedArchitectures": [arch], "SupportedPlatform": "macos"})
               with open(f"Vendor/{name}/{name}.xcframework/Info.plist", "wb") as f:
                   plistlib.dump({"AvailableLibraries": libs, "CFBundlePackageType": "XFWK", "XCFrameworkFormatVersion": "1.0"}, f)
+          manifest = open("Package.swift").read()
+          manifest = manifest.replace('dependencies: [.package(url: "https://github.com/ml-explore/mlx-swift.git", exact: "0.33.0")],', 'dependencies: [],')
+          manifest = manifest.replace('.target(name: "KokoroMLX", condition: .when(platforms: [.iOS, .macOS]))],', '],')
+          manifest = re.sub(r'\.target\(name: "KokoroMLX", dependencies: \[.*?\]\),\n', '', manifest, flags=re.S)
+          open("Package.swift", "w").write(manifest)
           PY
       - run: swift test --arch x86_64 --filter CatalogDanmaku
   parse:
