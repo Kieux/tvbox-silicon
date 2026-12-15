@@ -39,10 +39,14 @@ jobs:
               dest = root + '/' + path
               os.makedirs(os.path.dirname(dest), exist_ok=True)
               shutil.copy(path, dest)
+          for name in ['Resources', 'ScriptAssets']:
+              src = 'Sources/TVCore/' + name
+              if os.path.isdir(src):
+                  shutil.copytree(src, root + '/Sources/TVCore/' + name)
           print('copied', len(included))
           print('\n'.join(sorted(included)))
           shutil.copy('Tests/TVCoreTests/CatalogDanmakuTests.swift', root + '/Tests/TVCoreTests/CatalogDanmakuTests.swift')
-          open(root + '/Package.swift', 'w').write('// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: "FuzzyCheck", platforms: [.macOS(.v13)], targets: [.target(name: "TVCore"), .testTarget(name: "TVCoreTests", dependencies: ["TVCore"])])\n')
+          open(root + '/Package.swift', 'w').write('// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: "FuzzyCheck", platforms: [.macOS(.v14)], targets: [.target(name: "TVCore", resources: [.process("Resources"), .copy("ScriptAssets")]), .testTarget(name: "TVCoreTests", dependencies: ["TVCore"])])\n')
           PY
       - run: swift test --package-path /tmp/fuzzy-check --filter CatalogDanmaku
   parse:
