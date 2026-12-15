@@ -14,7 +14,7 @@ jobs:
           shutil.rmtree(root, ignore_errors=True)
           os.makedirs(root + '/Sources/TVCore')
           os.makedirs(root + '/Tests/TVCoreTests')
-          blocked = {'TVMedia', 'TVMPV', 'KokoroMLX', 'SherpaOnnxC', 'MLX', 'MLXNN', 'MLXFast', 'MLXOptimizers', 'Tokenizers', 'Hub'}
+          blocked = {'TVMedia', 'TVMPV', 'KokoroMLX', 'SherpaOnnxC', 'SherpaOnnx', 'MLX', 'MLXNN', 'MLXFast', 'MLXOptimizers', 'Tokenizers', 'Hub', 'DexRuntime', 'QuickJS', 'SMBClient', 'CArchive', 'WidgetData'}
           seeds = {'Sources/TVCore/CatalogDanmaku.swift', 'Sources/TVCore/Danmaku.swift'}
           texts = {}
           for path in sorted(glob.glob('Sources/TVCore/**/*.swift', recursive=True)):
@@ -42,7 +42,7 @@ jobs:
           print('copied', len(included))
           print('\n'.join(sorted(included)))
           shutil.copy('Tests/TVCoreTests/CatalogDanmakuTests.swift', root + '/Tests/TVCoreTests/CatalogDanmakuTests.swift')
-          open(root + '/Package.swift', 'w').write('// swift-tools-version: 5.9\nimport PackageDescription\nlet package = Package(name: "FuzzyCheck", platforms: [.macOS(.v13)], targets: [.target(name: "TVCore", swiftSettings: [.enableUpcomingFeature("BareSlashRegexLiterals")]), .testTarget(name: "TVCoreTests", dependencies: ["TVCore"])])\n')
+          open(root + '/Package.swift', 'w').write('// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: "FuzzyCheck", platforms: [.macOS(.v13)], targets: [.target(name: "TVCore"), .testTarget(name: "TVCoreTests", dependencies: ["TVCore"])])\n')
           PY
       - run: swift test --package-path /tmp/fuzzy-check --filter CatalogDanmaku
   parse:
