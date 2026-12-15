@@ -6,35 +6,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swift --version
-      - name: Stub vendor binary targets and drop MLX
+      - name: Build isolated catalog danmaku package
         run: |
           python3 - <<'PY'
-          import os, plistlib, re, subprocess
-          for name in ["FFmpeg", "LibASS", "MPV", "SherpaOnnx"]:
-              for path in [f"Vendor/{name}", f"Vendor/{name}/{name}.xcframework"]:
-                  if os.path.islink(path) or os.path.isfile(path): os.remove(path)
-              libs = []
-              for arch in ["arm64", "x86_64"]:
-                  ident = f"macos-{arch}"
-                  slice_dir = f"Vendor/{name}/{name}.xcframework/{ident}"
-                  os.makedirs(f"{slice_dir}/Headers", exist_ok=True)
-                  open("/tmp/stub.c", "w").write("int tvbox_stub(void){return 0;}\n")
-                  subprocess.run(["cc", "-arch", arch, "-c", "/tmp/stub.c", "-o", "/tmp/stub.o"], check=True)
-                  subprocess.run(["libtool", "-static", "-o", f"{slice_dir}/lib{name}.a", "/tmp/stub.o"], check=True)
-                  open(f"{slice_dir}/Headers/{name}.h", "w").write("int tvbox_stub(void);\n")
-                  libs.append({"HeadersPath": "Headers", "LibraryIdentifier": ident, "LibraryPath": f"lib{name}.a", "SupportedArchitectures": [arch], "SupportedPlatform": "macos"})
-              with open(f"Vendor/{name}/{name}.xcframework/Info.plist", "wb") as f:
-                  plistlib.dump({"AvailableLibraries": libs, "CFBundlePackageType": "XFWK", "XCFrameworkFormatVersion": "1.0"}, f)
-          manifest = open("Package.swift").read()
-          manifest = manifest.replace('dependencies: [.package(url: "https://github.com/ml-explore/mlx-swift.git", exact: "0.33.0")],', 'dependencies: [],')
-          manifest = manifest.replace('.target(name: "KokoroMLX", condition: .when(platforms: [.iOS, .macOS]))],', '],')
-          manifest = re.sub(r'\.target\(name: "KokoroMLX", dependencies: \[.*?\]\),\n', '', manifest, flags=re.S)
-          open("Package.swift", "w").write(manifest)
+          import os, shutil
+          root = '/tmp/fuzzy-check'
+          shutil.rmtree(root, ignore_errors=True)
+          os.makedirs(root + '/Sources/TVCore')
+          os.makedirs(root + '/Tests/TVCoreTests')
+          for name in ['CatalogDanmaku.swift', 'Danmaku.swift']:
+              shutil.copy('Sources/TVCore/' + name, root + '/Sources/TVCore/' + name)
+          shutil.copy('Tests/TVCoreTests/CatalogDanmakuTests.swift', root + '/Tests/TVCoreTests/CatalogDanmakuTests.swift')
+          open(root + '/Package.swift', 'w').write('// swift-tools-version: 5.9\nimport PackageDescription\nlet package = Package(name: "FuzzyCheck", platforms: [.macOS(.v13)], targets: [.target(name: "TVCore"), .testTarget(name: "TVCoreTests", dependencies: ["TVCore"])])\n')
+          open(root + '/Sources/TVCore/Stubs.swift', 'w').write('import Foundation\npublic enum DanmakuProvider: String, Sendable, Hashable, Codable { case automatic, bilibili, dandanplay, danmu }\npublic enum TVError: Error { case unsupported(String), invalidURL, http(Int) }\npublic enum L10n { public static func text(_ value: String) -> String { value } }\n')
           PY
-      - run: swift test --arch x86_64 --filter CatalogDanmaku
+      - run: swift test --package-path /tmp/fuzzy-check --filter CatalogDanmaku
   parse:
     runs-on: ubuntu-latest
-    container: swift:latest
     steps:
       - uses: actions/checkout@v4
       - run: swiftc -parse Sources/TVCore/CatalogDanmaku.swift Tests/TVCoreTests/CatalogDanmakuTests.swift
