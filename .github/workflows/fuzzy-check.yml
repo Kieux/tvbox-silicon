@@ -9,16 +9,25 @@ jobs:
       - name: Build isolated catalog danmaku package
         run: |
           python3 - <<'PY'
-          import os, shutil
+          import glob, os, re, shutil
           root = '/tmp/fuzzy-check'
           shutil.rmtree(root, ignore_errors=True)
           os.makedirs(root + '/Sources/TVCore')
           os.makedirs(root + '/Tests/TVCoreTests')
-          for name in ['CatalogDanmaku.swift', 'Danmaku.swift']:
-              shutil.copy('Sources/TVCore/' + name, root + '/Sources/TVCore/' + name)
+          allowed = {'Foundation', 'CryptoKit', 'OSLog', 'Security', 'CommonCrypto', 'Network', 'NaturalLanguage'}
+          copied = []
+          for path in sorted(glob.glob('Sources/TVCore/**/*.swift', recursive=True)):
+              text = open(path, encoding='utf-8').read()
+              imports = set(re.findall(r'^\s*(?:@_\w+\s+)?import\s+(\w+)', text, re.M))
+              if imports <= allowed:
+                  dest = root + '/Sources/TVCore/' + os.path.basename(path)
+                  if not os.path.exists(dest):
+                      shutil.copy(path, dest)
+                      copied.append(path)
+          print('copied', len(copied))
+          print('\n'.join(copied))
           shutil.copy('Tests/TVCoreTests/CatalogDanmakuTests.swift', root + '/Tests/TVCoreTests/CatalogDanmakuTests.swift')
           open(root + '/Package.swift', 'w').write('// swift-tools-version: 5.9\nimport PackageDescription\nlet package = Package(name: "FuzzyCheck", platforms: [.macOS(.v13)], targets: [.target(name: "TVCore"), .testTarget(name: "TVCoreTests", dependencies: ["TVCore"])])\n')
-          open(root + '/Sources/TVCore/Stubs.swift', 'w').write('import Foundation\npublic enum DanmakuProvider: String, Sendable, Hashable, Codable { case automatic, bilibili, dandanplay, danmu }\npublic enum TVError: Error { case unsupported(String), invalidURL, http(Int) }\npublic enum L10n { public static func text(_ value: String) -> String { value } }\n')
           PY
       - run: swift test --package-path /tmp/fuzzy-check --filter CatalogDanmaku
   parse:
