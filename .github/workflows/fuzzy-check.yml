@@ -46,7 +46,7 @@ jobs:
           print('copied', len(included))
           print('\n'.join(sorted(included)))
           shutil.copy('Tests/TVCoreTests/CatalogDanmakuTests.swift', root + '/Tests/TVCoreTests/CatalogDanmakuTests.swift')
-          open(root + '/Package.swift', 'w').write('// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: "FuzzyCheck", platforms: [.macOS(.v14)], targets: [.target(name: "TVCore", resources: [.process("Resources"), .copy("ScriptAssets")]), .testTarget(name: "TVCoreTests", dependencies: ["TVCore"])])\n')
+          open(root + '/Package.swift', 'w').write('// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: "FuzzyCheck", defaultLocalization: "en", platforms: [.macOS(.v14)], targets: [.target(name: "TVCore", resources: [.process("Resources"), .copy("ScriptAssets")]), .testTarget(name: "TVCoreTests", dependencies: ["TVCore"])])\n')
           PY
       - run: swift test --package-path /tmp/fuzzy-check --filter CatalogDanmaku
   parse:
