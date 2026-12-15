@@ -333,7 +333,7 @@ public enum CatalogDanmakuMatcher {
                     if let marker = seasonToken(token) {
                         numbers.append(marker.value)
                         seasons.append(marker.value + "|" + marker.unit)
-                    } else if let roman = romanNumeralValues[token], token.count > 1 || pendingSeasonUnit != nil {
+                    } else if let roman = romanNumeralValues[token], pendingSeasonUnit != nil || token != "i" {
                         numbers.append(String(roman))
                         if let unit = pendingSeasonUnit { seasons.append(String(roman) + "|" + unit) }
                     } else {
