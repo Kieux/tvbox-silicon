@@ -14,18 +14,19 @@ jobs:
           shutil.rmtree(root, ignore_errors=True)
           os.makedirs(root + '/Sources/TVCore')
           os.makedirs(root + '/Tests/TVCoreTests')
-          allowed = {'Foundation', 'CryptoKit', 'OSLog', 'Security', 'CommonCrypto', 'Network', 'NaturalLanguage'}
+          blocked = {'TVMedia', 'TVMPV', 'KokoroMLX', 'SherpaOnnxC', 'MLX', 'MLXNN', 'MLXFast', 'MLXOptimizers', 'Tokenizers', 'Hub'}
+          seeds = {'Sources/TVCore/CatalogDanmaku.swift', 'Sources/TVCore/Danmaku.swift'}
           texts = {}
           for path in sorted(glob.glob('Sources/TVCore/**/*.swift', recursive=True)):
               text = open(path, encoding='utf-8').read()
               imports = set(re.findall(r'^\s*(?:@_\w+\s+)?import\s+(\w+)', text, re.M))
-              if imports <= allowed:
+              if path in seeds or imports.isdisjoint(blocked):
                   texts[path] = text
           definitions = collections.defaultdict(list)
           for path, text in texts.items():
               for name in re.findall(r'\b(?:class|struct|enum|protocol|actor|typealias)\s+([A-Za-z_]\w*)', text):
                   definitions[name].append(path)
-          included = {'Sources/TVCore/CatalogDanmaku.swift', 'Sources/TVCore/Danmaku.swift'}
+          included = set(seeds)
           queue = list(included)
           while queue:
               path = queue.pop()
@@ -35,7 +36,9 @@ jobs:
                           included.add(dep)
                           queue.append(dep)
           for path in sorted(included):
-              shutil.copy(path, root + '/Sources/TVCore/' + os.path.basename(path))
+              dest = root + '/' + path
+              os.makedirs(os.path.dirname(dest), exist_ok=True)
+              shutil.copy(path, dest)
           print('copied', len(included))
           print('\n'.join(sorted(included)))
           shutil.copy('Tests/TVCoreTests/CatalogDanmakuTests.swift', root + '/Tests/TVCoreTests/CatalogDanmakuTests.swift')
