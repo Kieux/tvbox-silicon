@@ -9,25 +9,37 @@ jobs:
       - name: Build isolated catalog danmaku package
         run: |
           python3 - <<'PY'
-          import glob, os, re, shutil
+          import collections, glob, os, re, shutil
           root = '/tmp/fuzzy-check'
           shutil.rmtree(root, ignore_errors=True)
           os.makedirs(root + '/Sources/TVCore')
           os.makedirs(root + '/Tests/TVCoreTests')
           allowed = {'Foundation', 'CryptoKit', 'OSLog', 'Security', 'CommonCrypto', 'Network', 'NaturalLanguage'}
-          copied = []
+          texts = {}
           for path in sorted(glob.glob('Sources/TVCore/**/*.swift', recursive=True)):
               text = open(path, encoding='utf-8').read()
               imports = set(re.findall(r'^\s*(?:@_\w+\s+)?import\s+(\w+)', text, re.M))
               if imports <= allowed:
-                  dest = root + '/Sources/TVCore/' + os.path.basename(path)
-                  if not os.path.exists(dest):
-                      shutil.copy(path, dest)
-                      copied.append(path)
-          print('copied', len(copied))
-          print('\n'.join(copied))
+                  texts[path] = text
+          definitions = collections.defaultdict(list)
+          for path, text in texts.items():
+              for name in re.findall(r'\b(?:class|struct|enum|protocol|actor|typealias)\s+([A-Za-z_]\w*)', text):
+                  definitions[name].append(path)
+          included = {'Sources/TVCore/CatalogDanmaku.swift', 'Sources/TVCore/Danmaku.swift'}
+          queue = list(included)
+          while queue:
+              path = queue.pop()
+              for name in set(re.findall(r'\b[A-Z][A-Za-z0-9_]*\b', texts[path])):
+                  for dep in definitions.get(name, []):
+                      if dep not in included:
+                          included.add(dep)
+                          queue.append(dep)
+          for path in sorted(included):
+              shutil.copy(path, root + '/Sources/TVCore/' + os.path.basename(path))
+          print('copied', len(included))
+          print('\n'.join(sorted(included)))
           shutil.copy('Tests/TVCoreTests/CatalogDanmakuTests.swift', root + '/Tests/TVCoreTests/CatalogDanmakuTests.swift')
-          open(root + '/Package.swift', 'w').write('// swift-tools-version: 5.9\nimport PackageDescription\nlet package = Package(name: "FuzzyCheck", platforms: [.macOS(.v13)], targets: [.target(name: "TVCore"), .testTarget(name: "TVCoreTests", dependencies: ["TVCore"])])\n')
+          open(root + '/Package.swift', 'w').write('// swift-tools-version: 5.9\nimport PackageDescription\nlet package = Package(name: "FuzzyCheck", platforms: [.macOS(.v13)], targets: [.target(name: "TVCore", swiftSettings: [.enableUpcomingFeature("BareSlashRegexLiterals")]), .testTarget(name: "TVCoreTests", dependencies: ["TVCore"])])\n')
           PY
       - run: swift test --package-path /tmp/fuzzy-check --filter CatalogDanmaku
   parse:
