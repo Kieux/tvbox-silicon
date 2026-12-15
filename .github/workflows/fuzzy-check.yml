@@ -11,6 +11,8 @@ jobs:
           python3 - <<'PY'
           import os, plistlib, subprocess
           for name in ["FFmpeg", "LibASS", "MPV", "SherpaOnnx"]:
+              path = f"Vendor/{name}"
+              if os.path.islink(path) or os.path.isfile(path): os.remove(path)
               libs = []
               for arch in ["arm64", "x86_64"]:
                   ident = f"macos-{arch}"
