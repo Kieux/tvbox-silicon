@@ -185,7 +185,7 @@ public enum CatalogDanmakuMatcher {
         return matches.count == 1 ? matches.first : nil
     }
 
-    /// Exact work/season matches. Multiple platforms are kept separate by the resolver; duplicate
+    /// Exact work/season matches first; with none, the fuzzy fallback below may return one clear winner. Multiple platforms are kept separate by the resolver; duplicate
     /// editions within one platform remain ambiguous. Unknown aggregators can expose a requested platform.
     static func animeCandidates(title: String, year: String?, source: DanmakuProvider,
                                 in results: [CatalogDanmakuAnime]) -> [CatalogDanmakuAnime] {
@@ -202,11 +202,246 @@ public enum CatalogDanmakuMatcher {
                   requestedYear == nil || anime.year == nil || anime.year == requestedYear else { return false }
             return seen.insert(anime.source + "|" + anime.id).inserted
         }
+        if matches.isEmpty {
+            return fuzzyAnimeCandidate(title: metadata.title, key: key, year: requestedYear, source: source, in: results)
+        }
         if requestedYear == nil, Set(matches.compactMap(\.year)).count > 1 { return [] }
         // A known exact year is stronger than an undated duplicate, but only for that platform.
         return matches.filter { anime in
             requestedYear == nil || anime.year != nil || !matches.contains { $0.source == anime.source && $0.year == requestedYear }
         }
+    }
+
+    /// Fuzzy fallback for a provider title that differs by a typo or a naming variant. A wrong
+    /// automatic match is worse than none (its track is cached for the work), so this only runs
+    /// when no exact title matched and only returns a single clear winner: character-bigram Dice
+    /// similarity at least 0.80, at least 0.10 ahead of the runner-up. Numbers must agree exactly
+    /// after canonicalising Arabic, Chinese and Roman season/part numbers, as must explicit season
+    /// markers and split/edition qualifiers. The guards read the original title, not the normalised
+    /// key: that key is pinyin for Chinese, where a different season or edition would look alike.
+    private static func fuzzyAnimeCandidate(title: String, key: String, year: String?, source: DanmakuProvider,
+                                            in results: [CatalogDanmakuAnime]) -> [CatalogDanmakuAnime] {
+        let wanted = fuzzyTitleSignature(title: title)
+        var seen = Set<String>()
+        var scored: [(anime: CatalogDanmakuAnime, score: Double)] = []
+        for anime in results {
+            let candidate = titleMetadata(anime.title)
+            let candidateKey = normalized(candidate.title)
+            let candidateYear = anime.year ?? candidate.year
+            guard !candidateKey.isEmpty,
+                  source == .automatic || anime.provider == source || anime.provider == .automatic,
+                  anime.year == nil || candidate.year == nil || anime.year == candidate.year,
+                  year == nil || candidateYear == nil || candidateYear == year,
+                  fuzzyTitleSignature(title: candidate.title).isCompatible(with: wanted),
+                  seen.insert(anime.source + "|" + anime.id).inserted else { continue }
+            scored.append((anime, bigramDice(key, candidateKey)))
+        }
+        scored.sort { left, right in left.score > right.score }
+        guard let best = scored.first, best.score >= 0.80 - 1e-9,
+              best.score - (scored.dropFirst().first?.score ?? 0) >= 0.10 - 1e-9 else { return [] }
+        return [best.anime]
+    }
+
+    /// Multiset bigram Dice: repeated bigrams count as often as they occur, so a title made of
+    /// one repeated syllable cannot inflate its similarity to a longer title.
+    private static func bigramDice(_ lhs: String, _ rhs: String) -> Double {
+        func bigrams(_ value: String) -> [String: Int] {
+            let characters = Array(value)
+            guard characters.count > 1 else { return [:] }
+            var counts: [String: Int] = [:]
+            for index in 0..<(characters.count - 1) {
+                counts[String([characters[index], characters[index + 1]]), default: 0] += 1
+            }
+            return counts
+        }
+        let left = bigrams(lhs), right = bigrams(rhs)
+        let total = left.values.reduce(0, +) + right.values.reduce(0, +)
+        guard total > 0 else { return 0 }
+        var shared = 0
+        for (bigram, count) in left { shared += min(count, right[bigram] ?? 0) }
+        return 2 * Double(shared) / Double(total)
+    }
+
+    private struct FuzzyTitleSignature {
+        let numbers: [String]
+        let seasons: [String]
+        let qualifiers: [String]
+
+        func isCompatible(with other: FuzzyTitleSignature) -> Bool {
+            numbers == other.numbers && qualifiers == other.qualifiers
+                && (seasons.isEmpty || other.seasons.isEmpty || seasons == other.seasons)
+        }
+    }
+
+    private static let chineseNumeralDigits: [Character: Int] = ["零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3,
+                                                                 "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9]
+    private static let chineseNumeralUnits: [Character: Int] = ["十": 10, "百": 100, "千": 1000]
+    private static var chineseNumeralCharacters: Set<Character> {
+        Set(chineseNumeralDigits.keys).union(chineseNumeralUnits.keys)
+    }
+    private static let seasonUnits = ["season": "季", "cour": "期", "part": "部"]
+    private static let romanNumeralValues = ["i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6, "vii": 7,
+                                             "viii": 8, "ix": 9, "x": 10, "xi": 11, "xii": 12]
+
+    /// Numbers in reading order, explicit season markers and split/edition qualifiers of a title.
+    /// `第2季`, `第二季`, `Season 2` and `S02` all read as the number 2 in season unit 季, and
+    /// `Part II` as 2 in unit 部, so naming variants agree while a different season never does.
+    private static func fuzzyTitleSignature(title: String) -> FuzzyTitleSignature {
+        let folded = (title.applyingTransform(.simplifiedChinese, reverse: false) ?? title)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+                     locale: Locale(identifier: "en_US_POSIX"))
+        let characters = Array(folded)
+        var numbers: [String] = []
+        var seasons: [String] = []
+        var pendingSeasonUnit: String?
+        var index = 0
+        while index < characters.count {
+            let character = characters[index]
+            if character == "第", let marker = chineseSeasonMarker(in: characters, at: index) {
+                numbers.append(contentsOf: marker.values)
+                seasons.append(marker.values.joined(separator: ",") + "|" + marker.unit)
+                pendingSeasonUnit = nil
+                index = marker.end
+                continue
+            }
+            if character.isASCII && character.isNumber {
+                var end = index
+                while end < characters.count && characters[end].isASCII && characters[end].isNumber { end += 1 }
+                let value = canonicalDigits(String(characters[index..<end]))
+                numbers.append(value)
+                if let unit = pendingSeasonUnit { seasons.append(value + "|" + unit) }
+                pendingSeasonUnit = nil
+                index = end
+                continue
+            }
+            if chineseNumeralCharacters.contains(character) {
+                var end = index
+                while end < characters.count && chineseNumeralCharacters.contains(characters[end]) { end += 1 }
+                numbers.append(contentsOf: chineseNumeralValues(Array(characters[index..<end])))
+                pendingSeasonUnit = nil
+                index = end
+                continue
+            }
+            if character.isASCII && character.isLetter {
+                var end = index
+                while end < characters.count && characters[end].isASCII
+                        && (characters[end].isLetter || characters[end].isNumber) { end += 1 }
+                let token = String(characters[index..<end])
+                if let unit = seasonUnits[token] {
+                    pendingSeasonUnit = unit
+                } else {
+                    if let marker = seasonToken(token) {
+                        numbers.append(marker.value)
+                        seasons.append(marker.value + "|" + marker.unit)
+                    } else if let roman = romanNumeralValues[token], token.count > 1 || pendingSeasonUnit != nil {
+                        numbers.append(String(roman))
+                        if let unit = pendingSeasonUnit { seasons.append(String(roman) + "|" + unit) }
+                    } else {
+                        numbers.append(contentsOf: digitRuns(in: token))
+                    }
+                    pendingSeasonUnit = nil
+                }
+                index = end
+                continue
+            }
+            index += 1
+        }
+        let compact = folded.filter { character in character.isLetter || character.isNumber }
+        return FuzzyTitleSignature(numbers: numbers, seasons: seasons, qualifiers: qualifierPhrases(in: compact))
+    }
+
+    private static func chineseSeasonMarker(in characters: [Character], at index: Int)
+        -> (values: [String], unit: String, end: Int)? {
+        var end = index + 1
+        guard end < characters.count else { return nil }
+        let values: [String]
+        if characters[end].isASCII && characters[end].isNumber {
+            let start = end
+            while end < characters.count && characters[end].isASCII && characters[end].isNumber { end += 1 }
+            values = [canonicalDigits(String(characters[start..<end]))]
+        } else if chineseNumeralCharacters.contains(characters[end]) {
+            let start = end
+            while end < characters.count && chineseNumeralCharacters.contains(characters[end]) { end += 1 }
+            values = chineseNumeralValues(Array(characters[start..<end]))
+        } else {
+            return nil
+        }
+        guard end < characters.count, "季部期篇章".contains(characters[end]) else { return nil }
+        return (values, String(characters[end]), end + 1)
+    }
+
+    private static func seasonToken(_ token: String) -> (value: String, unit: String)? {
+        for (marker, unit) in seasonUnits where token.hasPrefix(marker) && token.count > marker.count {
+            let suffix = String(token.dropFirst(marker.count))
+            if suffix.allSatisfy({ character in character.isASCII && character.isNumber }) {
+                return (canonicalDigits(suffix), unit)
+            }
+            if let roman = romanNumeralValues[suffix] { return (String(roman), unit) }
+        }
+        if token.first == "s", token.count > 1, token.count <= 3,
+           token.dropFirst().allSatisfy({ character in character.isASCII && character.isNumber }) {
+            return (canonicalDigits(String(token.dropFirst())), "季")
+        }
+        return nil
+    }
+
+    private static func canonicalDigits(_ value: String) -> String {
+        let trimmed = value.drop(while: { character in character == "0" })
+        return trimmed.isEmpty ? "0" : String(trimmed)
+    }
+
+    private static func digitRuns(in token: String) -> [String] {
+        var values: [String] = []
+        var current = ""
+        for character in token {
+            if character.isASCII && character.isNumber {
+                current.append(character)
+            } else if !current.isEmpty {
+                values.append(canonicalDigits(current))
+                current = ""
+            }
+        }
+        if !current.isEmpty { values.append(canonicalDigits(current)) }
+        return values
+    }
+
+    /// `二十三` reads as 23 and `一百零五` as 105, while a run without a unit such as `一二三`
+    /// keeps each digit, so an enumeration never equals the number it spells out.
+    private static func chineseNumeralValues(_ run: [Character]) -> [String] {
+        guard run.contains(where: { character in chineseNumeralUnits[character] != nil }) else {
+            return run.compactMap { character in chineseNumeralDigits[character].map { value in String(value) } }
+        }
+        var total = 0
+        var digit: Int?
+        for character in run {
+            if let value = chineseNumeralDigits[character] {
+                digit = value
+            } else if let unit = chineseNumeralUnits[character] {
+                total += max(digit ?? 1, 1) * unit
+                digit = nil
+            }
+        }
+        if let digit = digit { total += digit }
+        return [String(total)]
+    }
+
+    /// Split and edition markers in reading order. A fuzzy match must carry exactly the same
+    /// markers, so a long title cannot match its movie edition or its other half.
+    private static func qualifierPhrases(in compact: String) -> [String] {
+        let phrases = ["最终季", "完结篇", "剧场版", "电影版", "真人版", "动画版", "特别篇", "番外篇",
+                       "续篇", "新篇", "上季", "下季", "前篇", "后篇", "上篇", "下篇", "上部", "下部", "前半", "后半"]
+        let characters = Array(compact)
+        var found: [String] = []
+        var index = 0
+        while index < characters.count {
+            if let phrase = phrases.first(where: { phrase in characters[index...].starts(with: Array(phrase)) }) {
+                found.append(phrase)
+                index += phrase.count
+            } else {
+                index += 1
+            }
+        }
+        return found
     }
 
     public static func episode(name: String, in episodes: [CatalogDanmakuEpisode]) -> CatalogDanmakuEpisode? {
