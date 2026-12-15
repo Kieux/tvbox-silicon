@@ -9,44 +9,50 @@ jobs:
       - name: Build isolated catalog danmaku package
         run: |
           python3 - <<'PY'
-          import collections, glob, os, re, shutil
+          import os, shutil
           root = '/tmp/fuzzy-check'
           shutil.rmtree(root, ignore_errors=True)
           os.makedirs(root + '/Sources/TVCore')
           os.makedirs(root + '/Tests/TVCoreTests')
-          blocked = {'TVMedia', 'TVMPV', 'KokoroMLX', 'SherpaOnnxC', 'SherpaOnnx', 'MLX', 'MLXNN', 'MLXFast', 'MLXOptimizers', 'Tokenizers', 'Hub', 'DexRuntime', 'QuickJS', 'SMBClient', 'CArchive', 'WidgetData'}
-          seeds = {'Sources/TVCore/CatalogDanmaku.swift', 'Sources/TVCore/Danmaku.swift'}
-          texts = {}
-          for path in sorted(glob.glob('Sources/TVCore/**/*.swift', recursive=True)):
-              text = open(path, encoding='utf-8').read()
-              imports = set(re.findall(r'^\s*(?:@_\w+\s+)?import\s+(\w+)', text, re.M))
-              if path in seeds or imports.isdisjoint(blocked):
-                  texts[path] = text
-          definitions = collections.defaultdict(list)
-          for path, text in texts.items():
-              for name in re.findall(r'\b(?:class|struct|enum|protocol|actor|typealias)\s+([A-Za-z_]\w*)', text):
-                  definitions[name].append(path)
-          included = set(seeds)
-          queue = list(included)
-          while queue:
-              path = queue.pop()
-              for name in set(re.findall(r'\b[A-Z][A-Za-z0-9_]*\b', texts[path])):
-                  for dep in definitions.get(name, []):
-                      if dep not in included:
-                          included.add(dep)
-                          queue.append(dep)
-          for path in sorted(included):
-              dest = root + '/' + path
-              os.makedirs(os.path.dirname(dest), exist_ok=True)
-              shutil.copy(path, dest)
-          for name in ['Resources', 'ScriptAssets']:
-              src = 'Sources/TVCore/' + name
-              if os.path.isdir(src):
-                  shutil.copytree(src, root + '/Sources/TVCore/' + name)
-          print('copied', len(included))
-          print('\n'.join(sorted(included)))
+          for name in ['CatalogDanmaku.swift', 'Danmaku.swift']:
+              shutil.copy('Sources/TVCore/' + name, root + '/Sources/TVCore/' + name)
           shutil.copy('Tests/TVCoreTests/CatalogDanmakuTests.swift', root + '/Tests/TVCoreTests/CatalogDanmakuTests.swift')
-          open(root + '/Package.swift', 'w').write('// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: "FuzzyCheck", defaultLocalization: "en", platforms: [.macOS(.v14)], targets: [.target(name: "TVCore", resources: [.process("Resources"), .copy("ScriptAssets")]), .testTarget(name: "TVCoreTests", dependencies: ["TVCore"])])\n')
+          stubs = [
+              'import Foundation',
+              'public enum DanmakuProvider: String, CaseIterable, Sendable, Hashable {',
+              '    case automatic = ""',
+              '    case iqiyi, tencent, bilibili, youku, imgo, migu, dandan',
+              '    public var title: String { rawValue }',
+              '}',
+              'public enum TVError: Error { case unsupported(String), invalidURL, http(Int) }',
+              'public enum L10n { public static func text(_ value: String) -> String { value } }',
+              'public protocol DanmakuHTTP: Sendable {',
+              '    func send(_ request: URLRequest, maxBytes: Int) async throws -> (Data, HTTPURLResponse)',
+              '}',
+              'struct DandanplayCredentials: Sendable {',
+              '    static let bundled = DandanplayCredentials()',
+              '    var isOfficial: Bool { false }',
+              '    func sign(_ request: inout URLRequest) {}',
+              '}',
+              'enum WebAddress {',
+              '    static func resolve(_ address: String, relativeTo base: String?) -> URL? {',
+              '        if let url = URL(string: address), url.scheme != nil { return url }',
+              '        guard let base, let baseURL = URL(string: base) else { return nil }',
+              '        return URL(string: address, relativeTo: baseURL)?.absoluteURL',
+              '    }',
+              '}',
+              'final class DandanplayRedirectPolicy: NSObject, URLSessionTaskDelegate, @unchecked Sendable {',
+              '    static let shared = DandanplayRedirectPolicy()',
+              '}',
+              'struct DiagnosticsImpl: Sendable {',
+              '    enum Level { case info }',
+              '    func record(_ level: Level, _ category: String, _ message: String) {}',
+              '}',
+              'enum Diagnostics { static let shared = DiagnosticsImpl() }',
+              'enum Bilibili { static var mediaHeaders: [String: String] { [:] } }',
+          ]
+          open(root + '/Sources/TVCore/Stubs.swift', 'w').write('\n'.join(stubs) + '\n')
+          open(root + '/Package.swift', 'w').write('// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: "FuzzyCheck", platforms: [.macOS(.v14)], targets: [.target(name: "TVCore"), .testTarget(name: "TVCoreTests", dependencies: ["TVCore"])])\n')
           PY
       - run: swift test --package-path /tmp/fuzzy-check --filter CatalogDanmaku
   parse:
