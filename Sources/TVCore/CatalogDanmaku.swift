@@ -218,7 +218,7 @@ public enum CatalogDanmakuMatcher {
     /// similarity at least 0.80, at least 0.10 ahead of the runner-up. Numbers must agree exactly
     /// after canonicalising Arabic, Chinese and Roman season/part numbers, as must explicit season
     /// markers and split/edition qualifiers. The guards read the original title, not the normalised
-    /// key: that key is pinyin for Chinese, where a different season or edition would look alike.
+    /// key: that key drops the separators that tell a season marker from the title's own numbers.
     private static func fuzzyAnimeCandidate(title: String, key: String, year: String?, source: DanmakuProvider,
                                             in results: [CatalogDanmakuAnime]) -> [CatalogDanmakuAnime] {
         let wanted = fuzzyTitleSignature(title: title)
@@ -287,7 +287,7 @@ public enum CatalogDanmakuMatcher {
     /// `第2季`, `第二季`, `Season 2` and `S02` all read as the number 2 in season unit 季, and
     /// `Part II` as 2 in unit 部, so naming variants agree while a different season never does.
     private static func fuzzyTitleSignature(title: String) -> FuzzyTitleSignature {
-        let folded = (title.applyingTransform(.simplifiedChinese, reverse: false) ?? title)
+        let folded = (title.applyingTransform(StringTransform("Traditional-Simplified"), reverse: false) ?? title)
             .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
                      locale: Locale(identifier: "en_US_POSIX"))
         let characters = Array(folded)
