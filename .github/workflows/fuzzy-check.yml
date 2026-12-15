@@ -6,25 +6,32 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swift --version
-      - run: swift test --filter CatalogDanmaku
-
-
-
-
-
-
-
-
-
+      - name: Stub vendor binary targets
+        run: |
+          python3 - <<'PY'
+          import os, plistlib, subprocess
+          for name in ["FFmpeg", "LibASS", "MPV", "SherpaOnnx"]:
+              libs = []
+              for arch in ["arm64", "x86_64"]:
+                  ident = f"macos-{arch}"
+                  fw = f"Vendor/{name}.xcframework/{ident}/{name}.framework"
+                  os.makedirs(f"{fw}/Headers", exist_ok=True)
+                  os.makedirs(f"{fw}/Modules", exist_ok=True)
+                  open("/tmp/stub.c", "w").write("int tvbox_stub(void){return 0;}\n")
+                  subprocess.run(["cc", "-arch", arch, "-c", "/tmp/stub.c", "-o", "/tmp/stub.o"], check=True)
+                  subprocess.run(["libtool", "-static", "-o", f"{fw}/{name}", "/tmp/stub.o"], check=True)
+                  open(f"{fw}/Headers/{name}.h", "w").write("int tvbox_stub(void);\n")
+                  open(f"{fw}/Modules/module.modulemap", "w").write(f'module {name} {{ header "{name}.h" export * }}\n')
+                  with open(f"{fw}/Info.plist", "wb") as f:
+                      plistlib.dump({"CFBundleExecutable": name, "CFBundleIdentifier": f"stub.{name}", "CFBundleName": name, "CFBundlePackageType": "FMWK"}, f)
+                  libs.append({"LibraryIdentifier": ident, "LibraryPath": f"{name}.framework", "SupportedArchitectures": [arch], "SupportedPlatform": "macos"})
+              with open(f"Vendor/{name}.xcframework/Info.plist", "wb") as f:
+                  plistlib.dump({"AvailableLibraries": libs, "CFBundlePackageType": "XFWK", "XCFrameworkFormatVersion": "1.0"}, f)
+          PY
+      - run: swift test --arch x86_64 --filter CatalogDanmaku
   parse:
     runs-on: ubuntu-latest
     container: swift:latest
     steps:
       - uses: actions/checkout@v4
       - run: swiftc -parse Sources/TVCore/CatalogDanmaku.swift Tests/TVCoreTests/CatalogDanmakuTests.swift
-
-
-
-
-
-
