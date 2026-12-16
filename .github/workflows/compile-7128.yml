@@ -1,0 +1,46 @@
+name: compile-7128
+on:
+  push:
+    branches: [verify-7128]
+  workflow_dispatch:
+jobs:
+  build:
+    name: ${{ matrix.scheme }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scheme: TVBox-iOS
+            destination: generic/platform=iOS
+          - scheme: TVBox-macOS
+            destination: platform=macOS
+          - scheme: TVBox-tvOS
+            destination: generic/platform=tvOS
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode version and schemes
+        run: |
+          xcodebuild -version
+          swift --version
+          xcodebuild -list -project TVBox.xcodeproj
+      - name: Build ${{ matrix.scheme }}
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project TVBox.xcodeproj \
+            -scheme ${{ matrix.scheme }} \
+            -destination '${{ matrix.destination }}' \
+            -derivedDataPath /tmp/DerivedData-${{ matrix.scheme }} \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' \
+            2>&1 | tee /tmp/build-${{ matrix.scheme }}.log
+          echo "--- type-check timeout scan ---"
+          if grep -n -i -E 'unable to type-check|type-check.*reasonable time|expression.*too complex' /tmp/build-${{ matrix.scheme }}.log; then
+            echo 'TYPE-CHECK TIMEOUT FOUND'
+            exit 1
+          fi
+          echo 'No type-check timeout in ${{ matrix.scheme }} build log.'
+          grep -n 'AutomaticDanmaku.swift' /tmp/build-${{ matrix.scheme }}.log | head -20 || true
+          tail -5 /tmp/build-${{ matrix.scheme }}.log
