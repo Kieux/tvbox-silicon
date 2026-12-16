@@ -5,19 +5,9 @@ on:
   workflow_dispatch:
 jobs:
   build:
-    name: ${{ matrix.scheme }}
+    name: iOS-macOS-tvOS
     runs-on: macos-26
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - scheme: TVBox-iOS
-            destination: generic/platform=iOS
-          - scheme: TVBox-macOS
-            destination: platform=macOS
-          - scheme: TVBox-tvOS
-            destination: generic/platform=tvOS
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,23 +16,31 @@ jobs:
         run: |
           xcodebuild -version
           swift --version
-          ls -la Vendor/FFmpegKit.xcframework/ios-arm64/FFmpegKit.framework/FFmpegKit
-      - name: Build ${{ matrix.scheme }}
+          git lfs ls-files | head -20
+      - name: Build iOS, macOS and tvOS schemes
         run: |
           set -o pipefail
-          xcodebuild build \
-            -project TVBox.xcodeproj \
-            -scheme ${{ matrix.scheme }} \
-            -destination '${{ matrix.destination }}' \
-            -derivedDataPath /tmp/DerivedData-${{ matrix.scheme }} \
-            -skipMacroValidation \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' \
-            2>&1 | tee /tmp/build-${{ matrix.scheme }}.log
-          echo "--- type-check timeout scan ---"
-          if grep -n -i -E 'unable to type-check|type-check.*reasonable time|expression.*too complex' /tmp/build-${{ matrix.scheme }}.log; then
-            echo 'TYPE-CHECK TIMEOUT FOUND'
-            exit 1
-          fi
-          echo 'No type-check timeout in ${{ matrix.scheme }} build log.'
-          grep -n 'AutomaticDanmaku.swift' /tmp/build-${{ matrix.scheme }}.log | head -20 || true
-          tail -5 /tmp/build-${{ matrix.scheme }}.log
+          build_scheme() {
+            scheme="$1"
+            destination="$2"
+            echo "===== BUILD $scheme ($destination) ====="
+            xcodebuild build \
+              -project TVBox.xcodeproj \
+              -scheme "$scheme" \
+              -destination "$destination" \
+              -derivedDataPath "/tmp/DerivedData-$scheme" \
+              -skipMacroValidation \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' \
+              2>&1 | tee "/tmp/build-$scheme.log"
+            if grep -n -i -E 'unable to type-check|type-check.*reasonable time|expression.*too complex' "/tmp/build-$scheme.log"; then
+              echo "TYPE-CHECK TIMEOUT FOUND in $scheme"
+              exit 1
+            fi
+            echo "No type-check timeout in $scheme build log."
+            grep -n 'AutomaticDanmaku.swift' "/tmp/build-$scheme.log" | head -20 || true
+            tail -5 "/tmp/build-$scheme.log"
+          }
+          build_scheme TVBox-iOS 'generic/platform=iOS'
+          build_scheme TVBox-macOS 'platform=macOS'
+          build_scheme TVBox-tvOS 'generic/platform=tvOS'
+          echo 'ALL THREE SCHEMES BUILT'
