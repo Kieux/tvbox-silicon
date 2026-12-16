@@ -20,11 +20,13 @@ jobs:
             destination: generic/platform=tvOS
     steps:
       - uses: actions/checkout@v4
-      - name: Xcode version and schemes
+        with:
+          lfs: true
+      - name: Xcode version
         run: |
           xcodebuild -version
           swift --version
-          xcodebuild -list -project TVBox.xcodeproj
+          ls -la Vendor/FFmpegKit.xcframework/ios-arm64/FFmpegKit.framework/FFmpegKit
       - name: Build ${{ matrix.scheme }}
         run: |
           set -o pipefail
