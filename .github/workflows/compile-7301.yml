@@ -80,6 +80,7 @@ jobs:
           mkdir -p build/ScriptHost build/PythonHost build/AppleRuntime/{iphoneos,macosx,appletvos}/include
           for p in iphoneos macosx appletvos; do cp "$(/usr/libexec/java_home)/include/jni.h" "$(/usr/libexec/java_home)/include/darwin/jni_md.h" build/AppleRuntime/$p/include/; done
           mkdir -p build/AppleRuntime/{iphoneos,appletvos}/lib; echo 'int JNI_CreateJavaVM(void*a,void*b,void*c){return -1;}' > /tmp/jni_stub.c; clang -arch arm64 -c /tmp/jni_stub.c -o /tmp/jni_stub.o; ar rcs build/AppleRuntime/iphoneos/lib/libTVAppleRuntime.a /tmp/jni_stub.o; ar rcs build/AppleRuntime/appletvos/lib/libTVAppleRuntime.a /tmp/jni_stub.o
+          clang -target arm64-apple-ios26.0 -c /tmp/jni_stub.c -o /tmp/jni_stub.o; ar rcs build/AppleRuntime/iphoneos/lib/libTVAppleRuntime.a /tmp/jni_stub.o; clang -target arm64-apple-tvos26.0 -c /tmp/jni_stub.c -o /tmp/jni_stub.o; ar rcs build/AppleRuntime/appletvos/lib/libTVAppleRuntime.a /tmp/jni_stub.o
          
       - name: Save vendor frameworks cache
         if: always() && steps.vendor.outcome == 'success' && steps.vendor-cache.outputs.cache-hit != 'true' && steps.vendor-cache-retry.outputs.cache-hit != 'true'
