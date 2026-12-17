@@ -1,12 +1,12 @@
-name: compile-7128
+name: compile-7301
 on:
   push:
-    branches: [verify-7128]
+    branches: [verify-7301]
   workflow_dispatch:
 jobs:
   build:
     name: iOS-macOS-tvOS
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
