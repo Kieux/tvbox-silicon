@@ -6,12 +6,17 @@ on:
 jobs:
   build:
     name: iOS-macOS-tvOS
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
           lfs: true
+      - name: Select Xcode 26
+        run: |
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
       - name: Xcode version
         run: |
           xcodebuild -version
