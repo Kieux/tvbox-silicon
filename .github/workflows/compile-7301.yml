@@ -77,7 +77,7 @@ jobs:
           Scripts/build-apple-libass.sh
           Scripts/build-apple-sherpa-onnx.sh
           Scripts/build-apple-mpv.sh
-          ls -la Vendor/FFmpeg.xcframework Vendor/LibASS.xcframework Vendor/SherpaOnnx.xcframework Vendor/MPV.xcframework
+         
       - name: Save vendor frameworks cache
         if: always() && steps.vendor.outcome == 'success' && steps.vendor-cache.outputs.cache-hit != 'true' && steps.vendor-cache-retry.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
