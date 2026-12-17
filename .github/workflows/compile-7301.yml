@@ -7,7 +7,7 @@ jobs:
   build:
     name: iOS-macOS-tvOS
     runs-on: macos-26-intel
-    timeout-minutes: 180
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,8 +36,6 @@ jobs:
           key: vendor-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/build-apple-ffmpeg.sh', 'Scripts/build-apple-libass.sh', 'Scripts/build-apple-sherpa-onnx.sh', 'Scripts/build-apple-mpv.sh') }}
       - name: Build vendor frameworks
         id: vendor
-        env:
-          TVBOX_SHERPA_JOBS: '4'
         run: |
           mkdir -p build
           Scripts/build-apple-ffmpeg.sh
