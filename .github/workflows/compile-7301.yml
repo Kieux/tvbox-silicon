@@ -7,7 +7,7 @@ jobs:
   build:
     name: iOS-macOS-tvOS
     runs-on: macos-26-intel
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,13 +17,16 @@ jobs:
           ls -d /Applications/Xcode*.app
           sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
           xcodebuild -version
+      - name: Download Metal Toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
       - name: Xcode version
         run: |
           xcodebuild -version
           swift --version
           git lfs ls-files | head -20
-      - name: Cache vendor frameworks
-        uses: actions/cache@v4
+      - name: Restore vendor frameworks cache
+        id: vendor-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/Library/Caches/tvbox-ffmpeg/*/FFmpeg.xcframework
@@ -32,6 +35,9 @@ jobs:
             ~/Library/Caches/tvbox-mpv/*/MPV.xcframework
           key: vendor-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/build-apple-ffmpeg.sh', 'Scripts/build-apple-libass.sh', 'Scripts/build-apple-sherpa-onnx.sh', 'Scripts/build-apple-mpv.sh') }}
       - name: Build vendor frameworks
+        id: vendor
+        env:
+          TVBOX_SHERPA_JOBS: '4'
         run: |
           mkdir -p build
           Scripts/build-apple-ffmpeg.sh
@@ -39,6 +45,16 @@ jobs:
           Scripts/build-apple-sherpa-onnx.sh
           Scripts/build-apple-mpv.sh
           ls -la Vendor/FFmpeg Vendor/MPV Vendor/SherpaOnnx Vendor/LibASS
+      - name: Save vendor frameworks cache
+        if: always() && steps.vendor.outcome == 'success' && steps.vendor-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/Library/Caches/tvbox-ffmpeg/*/FFmpeg.xcframework
+            ~/Library/Caches/tvbox-libass/*/LibASS.xcframework
+            ~/Library/Caches/tvbox-sherpa-onnx/*/SherpaOnnx.xcframework
+            ~/Library/Caches/tvbox-mpv/*/MPV.xcframework
+          key: vendor-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/build-apple-ffmpeg.sh', 'Scripts/build-apple-libass.sh', 'Scripts/build-apple-sherpa-onnx.sh', 'Scripts/build-apple-mpv.sh') }}
       - name: Build iOS, macOS and tvOS schemes
         run: |
           set -o pipefail
