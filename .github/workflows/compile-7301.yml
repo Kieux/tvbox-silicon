@@ -77,6 +77,8 @@ jobs:
           Scripts/build-apple-libass.sh
           Scripts/build-apple-sherpa-onnx.sh
           Scripts/build-apple-mpv.sh
+          mkdir -p build/ScriptHost build/PythonHost build/AppleRuntime/{iphoneos,macosx,appletvos}/include
+          for p in iphoneos macosx appletvos; do cp "$(/usr/libexec/java_home)/include/jni.h" "$(/usr/libexec/java_home)/include/darwin/jni_md.h" build/AppleRuntime/$p/include/; done
          
       - name: Save vendor frameworks cache
         if: always() && steps.vendor.outcome == 'success' && steps.vendor-cache.outputs.cache-hit != 'true' && steps.vendor-cache-retry.outputs.cache-hit != 'true'
