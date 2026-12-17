@@ -153,7 +153,7 @@ private struct MusicSidebarCardStyle: ButtonStyle {
 extension View {
     /// The Now Playing card at the top of the sidebar, where tvOS has a place for one.
     @ViewBuilder func musicSidebarHeader() -> some View {
-        if #available(tvOS 27, *) { tabViewSidebarHeader { MusicSidebarNowPlaying() } } else { self }
+        self
     }
 }
 #endif
