@@ -1405,9 +1405,8 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
               type.responds(to: #selector(VTLowLatencyFrameInterpolationConfiguration.__maximumPixelCount(forSpatialScaleFactor:)))
         else { return nil }
         return (type.__maximumDimension(forSpatialScaleFactor: 1), type.__maximumPixelCount(forSpatialScaleFactor: 1))
-    }()
-
     #endif
+    }()
 
     private static func isHDR(_ buffer: CVPixelBuffer) -> Bool {
         let attachments = CVBufferCopyAttachments(buffer, .shouldPropagate) as? [String: Any]
