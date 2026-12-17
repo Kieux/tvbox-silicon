@@ -77,7 +77,7 @@ jobs:
           Scripts/build-apple-libass.sh
           Scripts/build-apple-sherpa-onnx.sh
           Scripts/build-apple-mpv.sh
-          mkdir -p build/ScriptHost build/PythonHost build/AppleRuntime/{iphoneos,macosx,appletvos}/include
+          mkdir -p build/ScriptHost build/PythonHost build/AppleRuntime/{iphoneos,macosx,appletvos}/include build/AppleRuntime/{iphoneos,appletvos}/Resources/{lib,JavaHost}
           for p in iphoneos macosx appletvos; do cp "$(/usr/libexec/java_home)/include/jni.h" "$(/usr/libexec/java_home)/include/darwin/jni_md.h" build/AppleRuntime/$p/include/; done
           mkdir -p build/AppleRuntime/{iphoneos,appletvos}/lib; echo 'int JNI_CreateJavaVM(void*a,void*b,void*c){return -1;}' > /tmp/jni_stub.c; clang -arch arm64 -c /tmp/jni_stub.c -o /tmp/jni_stub.o; ar rcs build/AppleRuntime/iphoneos/lib/libTVAppleRuntime.a /tmp/jni_stub.o; ar rcs build/AppleRuntime/appletvos/lib/libTVAppleRuntime.a /tmp/jni_stub.o
           clang -target arm64-apple-ios26.0 -c /tmp/jni_stub.c -o /tmp/jni_stub.o; ar rcs build/AppleRuntime/iphoneos/lib/libTVAppleRuntime.a /tmp/jni_stub.o; clang -target arm64-apple-tvos26.0 -c /tmp/jni_stub.c -o /tmp/jni_stub.o; ar rcs build/AppleRuntime/appletvos/lib/libTVAppleRuntime.a /tmp/jni_stub.o
