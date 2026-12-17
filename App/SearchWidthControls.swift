@@ -4,7 +4,7 @@ import TVCore
 /// How many sources of each runtime a search asks at once (`SearchWidths`), each set on its own. On iPhone, iPad and
 /// the Mac it is a submenu of the search page's View Options; on the TV, a row in Sources to Search opens its own
 /// pages.
-private struct SearchWidthValues: DynamicProperty {
+struct SearchWidthValues: DynamicProperty {
     @AppStorage(SearchWidths.key(.python)) var python = SearchWidths.defaultWidth(.python)
     @AppStorage(SearchWidths.key(.javascript)) var javascript = SearchWidths.defaultWidth(.javascript)
     @AppStorage(SearchWidths.key(.node)) var node = SearchWidths.defaultWidth(.node)
