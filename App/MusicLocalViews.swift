@@ -191,7 +191,7 @@ struct MusicLocalArtistView: View {
                     #if os(macOS)
                     Text(title).font(.largeTitle.weight(.bold))
                     #endif
-                    Text(MusicCount.songs(tracks.count)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                    Text(MusicCount.songs(tracks?.count ?? 0)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                     HStack(spacing: 10) {
                         MusicOwnPlayButtons(tracks: tracks ?? [], source: title)
                         if !picker.active, tracks.isEmpty == false { MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton() }
@@ -199,8 +199,8 @@ struct MusicLocalArtistView: View {
                     .fixedSize()
                 }
                 .padding(.bottom, 20)
-                let tracks = tracks ?? []
-                ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
+                let loadedTracks = tracks ?? []
+                ForEach(Array(loadedTracks.enumerated()), id: \.element.id) { index, track in
                     MusicTrackRow(track: track, picker: picker, pickable: tracks) { store.music.play(MusicOwnPlayButtons.queue(tracks, start: index, source: title)) }
                 }
             }
