@@ -194,14 +194,14 @@ struct MusicLocalArtistView: View {
                     Text(MusicCount.songs(tracks?.count ?? 0)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                     HStack(spacing: 10) {
                         MusicOwnPlayButtons(tracks: tracks ?? [], source: title)
-                        if !picker.active, tracks.isEmpty == false { MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton() }
+                        if !picker.active, tracks?.isEmpty == false { MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton() }
                     }
                     .fixedSize()
                 }
                 .padding(.bottom, 20)
                 let loadedTracks = tracks ?? []
                 ForEach(Array(loadedTracks.enumerated()), id: \.element.id) { index, track in
-                    MusicTrackRow(track: track, picker: picker, pickable: tracks) { store.music.play(MusicOwnPlayButtons.queue(tracks, start: index, source: title)) }
+                    MusicTrackRow(track: track, picker: picker, pickable: loadedTracks) { store.music.play(MusicOwnPlayButtons.queue(loadedTracks, start: index, source: title)) }
                 }
             }
             .glassRowInsets()
