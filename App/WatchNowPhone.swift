@@ -6,7 +6,7 @@ import TVCore
 /// own cover, which tints the page, and every section below is a row of covers under a heading that opens all of it.
 struct WatchNowPhonePage: View {
     @Environment(Store.self) private var store
-    private var openSection = SectionOpener()
+    var openSection = SectionOpener() // CI: memberwise init must accept openSection
     let config: Subscription
     let sections: Set<HomeSection>
     @State private var hero = WatchNowHeroState()
