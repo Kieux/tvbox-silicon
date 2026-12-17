@@ -70,7 +70,7 @@ jobs:
             derived-${{ runner.os }}-${{ runner.arch }}-${{ matrix.scheme }}-
       - name: Build vendor frameworks
         id: vendor
-        if: steps.vendor-cache.outputs.cache-hit != 'true' && steps.vendor-cache-retry.outputs.cache-hit != 'true'
+       
         run: |
           mkdir -p build
           Scripts/build-apple-ffmpeg.sh
