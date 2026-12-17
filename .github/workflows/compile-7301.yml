@@ -55,7 +55,7 @@ jobs:
           key: vendor-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/build-apple-ffmpeg.sh', 'Scripts/build-apple-libass.sh', 'Scripts/build-apple-sherpa-onnx.sh', 'Scripts/build-apple-mpv.sh') }}
       - name: Build iOS, macOS and tvOS schemes
         run: |
-          set -o pipefail
+          set -o pipefail; JAVA_HOME_DIR="${JAVA_HOME:-$(/usr/libexec/java_home)}"; echo "JAVA_HOME=$JAVA_HOME_DIR"; for platform in iphoneos macosx appletvos; do mkdir -p "build/AppleRuntime/$platform/include"; cp "$JAVA_HOME_DIR/include/jni.h" "build/AppleRuntime/$platform/include/"; cp "$JAVA_HOME_DIR/include/darwin/jni_md.h" "build/AppleRuntime/$platform/include/" || true; done; ls -la build/AppleRuntime/*/include
           build_scheme() {
             scheme="$1"
             destination="$2"
