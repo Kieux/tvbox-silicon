@@ -44,6 +44,17 @@ jobs:
             ~/Library/Caches/tvbox-sherpa-onnx/*/SherpaOnnx.xcframework
             ~/Library/Caches/tvbox-mpv/*/MPV.xcframework
           key: vendor-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/build-apple-ffmpeg.sh', 'Scripts/build-apple-libass.sh', 'Scripts/build-apple-sherpa-onnx.sh', 'Scripts/build-apple-mpv.sh', 'Scripts/download-sherpa-models.sh') }}
+      - name: Restore vendor frameworks cache retry
+        id: vendor-cache-retry
+        if: steps.vendor-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/Library/Caches/tvbox-ffmpeg/*/FFmpeg.xcframework
+            ~/Library/Caches/tvbox-libass/*/LibASS.xcframework
+            ~/Library/Caches/tvbox-sherpa-onnx/*/SherpaOnnx.xcframework
+            ~/Library/Caches/tvbox-mpv/*/MPV.xcframework
+          key: vendor-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/build-apple-ffmpeg.sh', 'Scripts/build-apple-libass.sh', 'Scripts/build-apple-sherpa-onnx.sh', 'Scripts/build-apple-mpv.sh', 'Scripts/download-sherpa-models.sh') }}
       - name: Restore DerivedData cache
         id: derived-cache
         uses: actions/cache/restore@v4
@@ -59,7 +70,7 @@ jobs:
             derived-${{ runner.os }}-${{ runner.arch }}-${{ matrix.scheme }}-
       - name: Build vendor frameworks
         id: vendor
-        if: steps.vendor-cache.outputs.cache-hit != 'true'
+        if: steps.vendor-cache.outputs.cache-hit != 'true' && steps.vendor-cache-retry.outputs.cache-hit != 'true'
         run: |
           mkdir -p build
           Scripts/build-apple-ffmpeg.sh
@@ -68,7 +79,7 @@ jobs:
           Scripts/build-apple-mpv.sh
           ls -la Vendor/FFmpeg.xcframework Vendor/LibASS.xcframework Vendor/SherpaOnnx.xcframework Vendor/MPV.xcframework
       - name: Save vendor frameworks cache
-        if: always() && steps.vendor.outcome == 'success' && steps.vendor-cache.outputs.cache-hit != 'true'
+        if: always() && steps.vendor.outcome == 'success' && steps.vendor-cache.outputs.cache-hit != 'true' && steps.vendor-cache-retry.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -101,6 +112,7 @@ jobs:
           du -sh "/tmp/DerivedData-${{ matrix.scheme }}" || true
       - name: Save DerivedData cache
         if: always()
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: |
