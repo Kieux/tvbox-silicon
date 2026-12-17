@@ -275,7 +275,7 @@ struct DiscoverBackdrop: View {
             .opacity(max(0, 1 - max(0, scrollY) / heroHeight))
         }.ignoresSafeArea().accessibilityHidden(true).allowsHitTesting(false)
         #else
-        let artWidth = max(width, bleedWidth)
+        let artWidth: CGFloat = max(width, bleedWidth)
         ZStack(alignment: .top) {
             Group {
                 if let color = paint?.color { color }
@@ -288,8 +288,8 @@ struct DiscoverBackdrop: View {
                     // A landscape thumbnail: whole, as wide as the page, moved down to stand just above the title, clear of
                     // the status bar and the top buttons, and fading into its colour at its top and its foot alike.
                     let aspect = CGFloat(paint.image.width) / CGFloat(max(paint.image.height, 1))
-                    let pictureHeight = artWidth / aspect
-                    let top = max(0, heroHeight - 225 - pictureHeight)
+                    let pictureHeight: CGFloat = artWidth / aspect
+                    let top: CGFloat = max(CGFloat(0), heroHeight - 225 - pictureHeight)
                     Color.clear.frame(width: width, height: heroHeight).overlay(alignment: .top) {
                         Image(decorative: paint.image, scale: 1).resizable()
                             .frame(width: artWidth, height: pictureHeight)
@@ -304,7 +304,7 @@ struct DiscoverBackdrop: View {
                 } else {
                 // Fitting the width: the cover's own height (a poster's foot already fades into its colour), but no less
                 // than most of the box, so a landscape picture still fills it, cropped at the sides.
-                let pictureHeight = fitsWidth
+                let pictureHeight: CGFloat = fitsWidth
                     ? max(artWidth * CGFloat(paint.image.height) / CGFloat(max(paint.image.width, 1)), heroHeight * 0.6) : heroHeight
                 // The page's width for layout, the whole bleed for the art: in an overlay, so the wider art doesn't
                 // widen the page under the side bars.
@@ -327,7 +327,7 @@ struct DiscoverBackdrop: View {
                                 // than the box, and a fade measured on the box began under it, so the picture stopped
                                 // at a hard edge above the colour. Eased, over the picture's lower part: a straight ramp
                                 // shows as a band where it starts and where it ends.
-                                let foot = min(1, pictureHeight / max(heroHeight, 1))
+                                let foot: CGFloat = min(CGFloat(1), pictureHeight / max(heroHeight, 1))
                                 LinearGradient(stops: Self.footFade(paint.color, from: max(0, foot - 0.32), to: foot),
                                                startPoint: .top, endPoint: .bottom)
                             } else {
