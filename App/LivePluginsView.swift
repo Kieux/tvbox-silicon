@@ -8,15 +8,15 @@ import TVCore
 struct LivePluginsView: View {
     /// A source to open at once (a `yingxia://install-source` link).
     var initialSource: String? = nil
-    @State private var installed = LivePlugins.shared.installed
-    @State private var sources = LivePlugins.shared.sources
-    @State private var address = ""
-    @State private var adding = false
-    @State private var failure: String?
+    @SwiftUI.State private var installed = LivePlugins.shared.installed
+    @SwiftUI.State private var sources = LivePlugins.shared.sources
+    @SwiftUI.State private var address = ""
+    @SwiftUI.State private var adding = false
+    @SwiftUI.State private var failure: String?
     /// The source just added, its plugins listed for installing.
-    @State private var offered: Offer?
-    @State private var updates: [String: LivePlugins.Entry] = [:]
-    @State private var updating = false
+    @SwiftUI.State private var offered: Offer?
+    @SwiftUI.State private var updates: [String: LivePlugins.Entry] = [:]
+    @SwiftUI.State private var updating = false
 
     struct Offer: Equatable { var address: URL; var name: String; var entries: [LivePlugins.Entry] }
 
@@ -171,11 +171,11 @@ struct LivePluginOfferSection: View {
     let title: String
     let address: URL
     let entries: [LivePlugins.Entry]
-    @State private var busy: Set<String> = []
-    @State private var failures: [String: String] = [:]
-    @State private var revision = 0
+    @SwiftUI.State private var busy: Set<String> = []
+    @SwiftUI.State private var failures: [String: String] = [:]
+    @SwiftUI.State private var revision = 0
     /// Icons of the plugins not installed yet, read from their ZIPs.
-    @State private var previews: [String: URL] = [:]
+    @SwiftUI.State private var previews: [String: URL] = [:]
 
     var body: some View {
         content
@@ -277,8 +277,8 @@ struct LivePluginOfferSection: View {
 struct LivePluginSourcePage: View {
     let source: LivePlugins.Source
     @Environment(\.dismiss) private var dismiss
-    @State private var entries: [LivePlugins.Entry]?
-    @State private var failure: String?
+    @SwiftUI.State private var entries: [LivePlugins.Entry]?
+    @SwiftUI.State private var failure: String?
 
     var body: some View {
         content
@@ -331,12 +331,12 @@ struct LivePluginSourcePage: View {
 struct LivePluginPage: View {
     let plugin: LivePlugins.Installed
     @Environment(\.dismiss) private var dismiss
-    @State private var update: LivePlugins.Entry?
-    @State private var busy = false
-    @State private var failure: String?
+    @SwiftUI.State private var update: LivePlugins.Entry?
+    @SwiftUI.State private var busy = false
+    @SwiftUI.State private var failure: String?
     /// The plugin has an account to show: it needs one, holds one, or can sign in here. Platforms that use no
     /// account (Huya, YouTube) show none; Douyu doesn't need one but signs in for better picture.
-    @State private var account = false
+    @SwiftUI.State private var account = false
 
     var body: some View {
         content
