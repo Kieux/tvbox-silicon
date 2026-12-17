@@ -296,10 +296,10 @@ struct DiscoverBackdrop: View {
                             .overlay {
                                 LinearGradient(stops: Self.edgeFades(paint.color, top: 0.2, foot: 0.28), startPoint: .top, endPoint: .bottom)
                             }
-                            .scaleEffect(1 + max(0, -scrollY) / max(heroHeight, 1) * 0.3)
+                            .scaleEffect(CGFloat(1) + max(CGFloat(0), -scrollY) / max(heroHeight, CGFloat(1)) * CGFloat(0.3))
                             .padding(.top, top)
                             .offset(y: -max(0, scrollY) * 0.78)
-                            .opacity(max(0, 1 - max(0, scrollY - heroHeight * 0.45) / (heroHeight * 0.55)))
+                            .opacity(Double(max(CGFloat(0), CGFloat(1) - max(CGFloat(0), scrollY - heroHeight * CGFloat(0.45)) / (heroHeight * CGFloat(0.55)))))
                     }
                 } else {
                 // Fitting the width: the cover's own height (a poster's foot already fades into its colour), but no less
@@ -312,10 +312,10 @@ struct DiscoverBackdrop: View {
                     Image(decorative: paint.image, scale: 1).resizable().scaledToFill()
                         .frame(width: artWidth, height: pictureHeight)
                         // Fitting the width, pulling down stretches it from its top edge, which stays put.
-                        .scaleEffect(fitsWidth ? 1 + max(0, -scrollY) / max(pictureHeight, 1) : 1.2 + max(0, -scrollY) / max(heroHeight, 1),
+                        .scaleEffect(fitsWidth ? CGFloat(1) + max(CGFloat(0), -scrollY) / max(pictureHeight, CGFloat(1)) : CGFloat(1.2) + max(CGFloat(0), -scrollY) / max(heroHeight, CGFloat(1)),
                                      anchor: fitsWidth ? .top : .center)
-                        .offset(y: fitsWidth ? -max(0, scrollY) * 0.78 : -scrollY * 0.78)
-                        .opacity(max(0, 1 - max(0, scrollY - heroHeight * 0.45) / (heroHeight * 0.55)))
+                        .offset(y: fitsWidth ? -max(CGFloat(0), scrollY) * CGFloat(0.78) : -scrollY * CGFloat(0.78))
+                        .opacity(Double(max(CGFloat(0), CGFloat(1) - max(CGFloat(0), scrollY - heroHeight * CGFloat(0.45)) / (heroHeight * CGFloat(0.55)))))
                         .opacity(videoReady ? 0 : 1)
                         .frame(width: artWidth, height: heroHeight, alignment: .top).clipped()
                         // The foot fades into the colour under it. Drawn over in that colour, not masked: a mask over art
@@ -328,7 +328,7 @@ struct DiscoverBackdrop: View {
                                 // at a hard edge above the colour. Eased, over the picture's lower part: a straight ramp
                                 // shows as a band where it starts and where it ends.
                                 let foot: CGFloat = min(CGFloat(1), pictureHeight / max(heroHeight, 1))
-                                LinearGradient(stops: Self.footFade(paint.color, from: max(0, foot - 0.32), to: foot),
+                                LinearGradient(stops: Self.footFade(paint.color, from: max(CGFloat(0), foot - CGFloat(0.32)), to: foot),
                                                startPoint: .top, endPoint: .bottom)
                             } else {
                                 LinearGradient(stops: [.init(color: paint.color.opacity(0), location: 0.72), .init(color: paint.color, location: 1)],
