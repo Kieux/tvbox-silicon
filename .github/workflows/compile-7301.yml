@@ -22,6 +22,15 @@ jobs:
           xcodebuild -version
           swift --version
           git lfs ls-files | head -20
+      - name: Build vendor frameworks
+        run: |
+          mkdir -p build
+          Scripts/build-apple-ffmpeg.sh
+          Scripts/build-apple-libass.sh
+          Scripts/build-apple-sherpa-onnx.sh
+          Scripts/build-apple-mpv.sh
+          ls -la Vendor/FFmpeg Vendor/MPV Vendor/SherpaOnnx
+          ls -la Vendor/LibASS.xcframework
       - name: Build iOS, macOS and tvOS schemes
         run: |
           set -o pipefail
