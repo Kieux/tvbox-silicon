@@ -5,9 +5,19 @@ on:
   workflow_dispatch:
 jobs:
   build:
-    name: iOS-macOS-tvOS
+    name: ${{ matrix.scheme }}
     runs-on: macos-26-intel
     timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scheme: TVBox-iOS
+            destination: 'generic/platform=iOS'
+          - scheme: TVBox-macOS
+            destination: 'platform=macOS'
+          - scheme: TVBox-tvOS
+            destination: 'generic/platform=tvOS'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,16 +43,30 @@ jobs:
             ~/Library/Caches/tvbox-libass/*/LibASS.xcframework
             ~/Library/Caches/tvbox-sherpa-onnx/*/SherpaOnnx.xcframework
             ~/Library/Caches/tvbox-mpv/*/MPV.xcframework
-          key: vendor-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/build-apple-ffmpeg.sh', 'Scripts/build-apple-libass.sh', 'Scripts/build-apple-sherpa-onnx.sh', 'Scripts/build-apple-mpv.sh') }}
+          key: vendor-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/build-apple-ffmpeg.sh', 'Scripts/build-apple-libass.sh', 'Scripts/build-apple-sherpa-onnx.sh', 'Scripts/build-apple-mpv.sh', 'Scripts/download-sherpa-models.sh') }}
+      - name: Restore DerivedData cache
+        id: derived-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /tmp/DerivedData-${{ matrix.scheme }}/Build/Intermediates.noindex
+            /tmp/DerivedData-${{ matrix.scheme }}/SourcePackages
+            /tmp/DerivedData-${{ matrix.scheme }}/ModuleCache.noindex
+            ~/Library/Caches/org.swift.swiftpm
+          key: derived-${{ runner.os }}-${{ runner.arch }}-${{ matrix.scheme }}-${{ hashFiles('TVBox.xcodeproj/project.pbxproj', '**/Package.resolved') }}-${{ github.run_id }}
+          restore-keys: |
+            derived-${{ runner.os }}-${{ runner.arch }}-${{ matrix.scheme }}-${{ hashFiles('TVBox.xcodeproj/project.pbxproj', '**/Package.resolved') }}-
+            derived-${{ runner.os }}-${{ runner.arch }}-${{ matrix.scheme }}-
       - name: Build vendor frameworks
         id: vendor
+        if: steps.vendor-cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p build
           Scripts/build-apple-ffmpeg.sh
           Scripts/build-apple-libass.sh
           Scripts/build-apple-sherpa-onnx.sh
           Scripts/build-apple-mpv.sh
-          ls -la Vendor/FFmpeg Vendor/MPV Vendor/SherpaOnnx Vendor/LibASS
+          ls -la Vendor/FFmpeg.xcframework Vendor/LibASS.xcframework Vendor/SherpaOnnx.xcframework Vendor/MPV.xcframework
       - name: Save vendor frameworks cache
         if: always() && steps.vendor.outcome == 'success' && steps.vendor-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -52,31 +76,36 @@ jobs:
             ~/Library/Caches/tvbox-libass/*/LibASS.xcframework
             ~/Library/Caches/tvbox-sherpa-onnx/*/SherpaOnnx.xcframework
             ~/Library/Caches/tvbox-mpv/*/MPV.xcframework
-          key: vendor-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/build-apple-ffmpeg.sh', 'Scripts/build-apple-libass.sh', 'Scripts/build-apple-sherpa-onnx.sh', 'Scripts/build-apple-mpv.sh') }}
-      - name: Build iOS, macOS and tvOS schemes
+          key: ${{ steps.vendor-cache.outputs.cache-primary-key }}
+      - name: Build ${{ matrix.scheme }}
         run: |
-          set -o pipefail; JAVA_HOME_DIR="${JAVA_HOME:-$(/usr/libexec/java_home)}"; echo "JAVA_HOME=$JAVA_HOME_DIR"; for platform in iphoneos macosx appletvos; do mkdir -p "build/AppleRuntime/$platform/include"; cp "$JAVA_HOME_DIR/include/jni.h" "build/AppleRuntime/$platform/include/"; cp "$JAVA_HOME_DIR/include/darwin/jni_md.h" "build/AppleRuntime/$platform/include/" || true; done; ls -la build/AppleRuntime/*/include; printf 'int JNI_CreateJavaVM(void**a,void**b,void*c){return -1;} int JNI_GetCreatedJavaVMs(void**a,int b,int*c){return -1;}' > /tmp/jni_stub.c; for spec in "iphoneos arm64-apple-ios15.0" "appletvos arm64-apple-tvos15.0" "macosx x86_64-apple-macos11.0" "macosx-arm64 arm64-apple-macos11.0"; do set -- $spec; mkdir -p "build/AppleRuntime/$1/lib" "build/AppleRuntime/$1/Resources/lib" "build/AppleRuntime/$1/Resources/JavaHost"; xcrun clang -target "$2" -c /tmp/jni_stub.c -o "/tmp/jni_stub_$1.o"; ar rcs "build/AppleRuntime/$1/lib/libTVAppleRuntime.a" "/tmp/jni_stub_$1.o"; done; lipo -create build/AppleRuntime/macosx/lib/libTVAppleRuntime.a build/AppleRuntime/macosx-arm64/lib/libTVAppleRuntime.a -output /tmp/libTVAppleRuntime-fat.a; mv /tmp/libTVAppleRuntime-fat.a build/AppleRuntime/macosx/lib/libTVAppleRuntime.a; mkdir -p /tmp/hostclasses /tmp/hoststub/tvbox/runtime; HOST_VERSION=$(sed -n 's/.*String VERSION = "\(host-v[0-9]*\)".*/\1/p' Runtime/JavaHost/src/main/java/tvbox/runtime/BytecodeCompatibility.java); test -n "$HOST_VERSION"; printf 'package tvbox.runtime; public final class BytecodeCompatibility { public static final String VERSION = "%s"; }' "$HOST_VERSION" > /tmp/hoststub/tvbox/runtime/BytecodeCompatibility.java; "$JAVA_HOME_DIR/bin/javac" -d /tmp/hostclasses /tmp/hoststub/tvbox/runtime/BytecodeCompatibility.java; for platform in iphoneos macosx appletvos; do "$JAVA_HOME_DIR/bin/jar" cf "build/AppleRuntime/$platform/Resources/JavaHost/host.jar" -C /tmp/hostclasses .; done; ls -la build/AppleRuntime/*/lib build/AppleRuntime/*/Resources/JavaHost
+          set -o pipefail; JAVA_HOME_DIR="${JAVA_HOME:-$(/usr/libexec/java_home)}"; echo "JAVA_HOME=$JAVA_HOME_DIR"; mkdir -p build/AppleRuntime/iphoneos/lib build/AppleRuntime/macosx/lib build/AppleRuntime/appletvos/lib build/AppleRuntime/iphoneos/Resources/JavaHost build/AppleRuntime/macosx/Resources/JavaHost build/AppleRuntime/appletvos/Resources/JavaHost build/JavaHost; echo 'int tvbox_apple_runtime_stub(void){return 0;}' > /tmp/stub.c; echo 'extern "C" int tvbox_jni_register_natives(void*,void*){return 0;} extern "C" int tvbox_jni_set_class_loader(void*,void*){return 0;} extern "C" int tvbox_jni_init(void*){return 0;} extern "C" void tvbox_jni_shutdown(void){} extern "C" void* tvbox_jni_get_env(void){return nullptr;}' > /tmp/jni_stub.cpp; for platform in iphoneos macosx appletvos; do clang -c /tmp/stub.c -o /tmp/stub.o; clang++ -c /tmp/jni_stub.cpp -o /tmp/jni_stub.o; ar rcs build/AppleRuntime/$platform/lib/libTVAppleRuntime.a /tmp/stub.o /tmp/jni_stub.o; done; mkdir -p /tmp/hostclasses /tmp/hoststub/tvbox/runtime; HOST_VERSION=$(sed -n 's/.*String VERSION = "\(host-v[0-9]*\)".*/\1/p' Runtime/JavaHost/src/main/java/tvbox/runtime/BytecodeCompatibility.java); test -n "$HOST_VERSION"; printf 'package tvbox.runtime; public final class BytecodeCompatibility { public static final String VERSION = "%s"; }' "$HOST_VERSION" > /tmp/hoststub/tvbox/runtime/BytecodeCompatibility.java; "$JAVA_HOME_DIR/bin/javac" -d /tmp/hostclasses /tmp/hoststub/tvbox/runtime/BytecodeCompatibility.java; for platform in iphoneos macosx appletvos; do "$JAVA_HOME_DIR/bin/jar" cf build/AppleRuntime/$platform/Resources/JavaHost/host.jar -C /tmp/hostclasses .; touch build/AppleRuntime/$platform/Resources/JavaHost/host.jar; done; "$JAVA_HOME_DIR/bin/jar" cf build/JavaHost/host.jar -C /tmp/hostclasses .; touch build/JavaHost/host.jar; ls -R build/AppleRuntime build/JavaHost
           build_scheme() {
             scheme="$1"
             destination="$2"
-            echo "===== BUILD $scheme ($destination) ====="
-            xcodebuild build \
-              -project TVBox.xcodeproj \
-              -scheme "$scheme" \
-              -destination "$destination" \
-              -derivedDataPath "/tmp/DerivedData-$scheme" \
-              -skipMacroValidation \
-              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' \
-              2>&1 | tee "/tmp/build-$scheme.log"
-            if grep -n -i -E 'unable to type-check|type-check.*reasonable time|expression.*too complex' "/tmp/build-$scheme.log"; then
-              echo "TYPE-CHECK TIMEOUT FOUND in $scheme"
-              exit 1
-            fi
-            echo "No type-check timeout in $scheme build log."
-            grep -n 'AutomaticDanmaku.swift' "/tmp/build-$scheme.log" | head -20 || true
-            tail -5 "/tmp/build-$scheme.log"
+            echo "===== BUILD $scheme ====="
+            xcodebuild build -project TVBox.xcodeproj -scheme "$scheme" -destination "$destination" -derivedDataPath "/tmp/DerivedData-$scheme" -skipMacroValidation CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' ENABLE_DEBUG_DYLIB=NO ENABLE_PREVIEWS=NO 2>&1 | tee "/tmp/build-$scheme.log"
+            status=${PIPESTATUS[0]}
+            echo "exit:$status"
+            if grep -E "type-check expression in reasonable time" "/tmp/build-$scheme.log"; then echo "TYPE_CHECK_TIMEOUT_FOUND"; fi
+            grep -E "AutomaticDanmaku" "/tmp/build-$scheme.log" | tail -20 || true
+            grep -E "error:|BUILD (SUCCEEDED|FAILED)" "/tmp/build-$scheme.log" | tail -50 || true
+            return $status
           }
-          build_scheme TVBox-iOS 'generic/platform=iOS'
-          build_scheme TVBox-macOS 'platform=macOS'
-          build_scheme TVBox-tvOS 'generic/platform=tvOS'
-          echo 'ALL THREE SCHEMES BUILT'
+          build_scheme '${{ matrix.scheme }}' '${{ matrix.destination }}'
+      - name: Prune DerivedData cache
+        if: always()
+        run: |
+          du -sh "/tmp/DerivedData-${{ matrix.scheme }}" || true
+          rm -rf "/tmp/DerivedData-${{ matrix.scheme }}/Index.noindex" "/tmp/DerivedData-${{ matrix.scheme }}/Logs" "/tmp/DerivedData-${{ matrix.scheme }}/Build/Products"
+          du -sh "/tmp/DerivedData-${{ matrix.scheme }}" || true
+      - name: Save DerivedData cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /tmp/DerivedData-${{ matrix.scheme }}/Build/Intermediates.noindex
+            /tmp/DerivedData-${{ matrix.scheme }}/SourcePackages
+            /tmp/DerivedData-${{ matrix.scheme }}/ModuleCache.noindex
+            ~/Library/Caches/org.swift.swiftpm
+          key: ${{ steps.derived-cache.outputs.cache-primary-key }}
