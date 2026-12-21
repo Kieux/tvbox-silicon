@@ -97,7 +97,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            'OTHER_SWIFT_FLAGS=$(inherited) -Xfrontend -solver-disable-enumerate-supertypes' \
+            
             2>&1 | tee build.log
           echo "BUILD_EXIT=${PIPESTATUS[0]}" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Show errors on failure
