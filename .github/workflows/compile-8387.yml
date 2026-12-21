@@ -42,8 +42,9 @@ jobs:
           if ! xcodebuild -showComponent MetalToolchain 2>/dev/null | grep -qi installed; then
             xcodebuild -downloadComponent MetalToolchain || true
           fi
-      - name: Cache vendor build outputs
-        uses: actions/cache@v4
+      - name: Restore vendor cache
+        id: vendor-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/Library/Caches/tvbox-*
@@ -58,6 +59,14 @@ jobs:
             echo "== $script =="
             bash "$script" || { echo "retry $script"; bash "$script"; }
           done
+      - name: Save vendor cache
+        if: always() && steps.vendor-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/Library/Caches/tvbox-*
+            build
+          key: vendor-build-${{ runner.os }}-${{ runner.arch }}-xcode${{ env.XCODE_VERSION }}-aether0-${{ hashFiles('Scripts/build-apple-*.sh') }}
       - name: Inspect vendor outputs
         run: |
           ls -la Vendor || true
@@ -84,6 +93,7 @@ jobs:
             -scheme "${{ matrix.scheme }}" \
             -destination "${{ matrix.destination }}" \
             -derivedDataPath "$XCODEBUILD_DERIVED_DATA_PATH" \
+            -jobs 2 \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
