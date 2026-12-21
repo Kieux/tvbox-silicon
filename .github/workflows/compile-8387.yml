@@ -1,0 +1,108 @@
+name: compile-8387
+
+on:
+  push:
+    branches: [verify-8387]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: ${{ matrix.scheme }} (${{ matrix.destination }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scheme: Yingxia
+            destination: generic/platform=macOS
+          - scheme: Yingxia_iOS
+            destination: generic/platform=iOS
+          - scheme: Yingxia_tvOS
+            destination: generic/platform=tvOS
+    runs-on: macos-26-intel
+    timeout-minutes: 300
+    env:
+      XCODE_VERSION: "26.6"
+      XCODEBUILD_DERIVED_DATA_PATH: ${{ github.workspace }}/DerivedData
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Confirm manga language filter change is present
+        run: |
+          grep -n "MangaRepositoryEntry" App/MangaSourcesView.swift Sources/TVCore/MangaSources.swift | head -20
+          git log --oneline -5
+      - name: Select Xcode ${{ env.XCODE_VERSION }}
+        run: |
+          if [ ! -d "/Applications/Xcode_${XCODE_VERSION}.app" ]; then
+            echo "Available Xcode apps:"; ls -d /Applications/Xcode*.app 2>/dev/null || true
+            xcodebuild -version || true
+            exit 1
+          fi
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+          xcodebuild -version
+      - name: Download Metal Toolchain
+        run: |
+          if ! xcodebuild -showComponent MetalToolchain 2>/dev/null | grep -qi installed; then
+            xcodebuild -downloadComponent MetalToolchain || true
+          fi
+      - name: Cache vendor frameworks
+        id: vendor-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            Vendor/libmpv/build/output
+            Vendor/sqlcipher/build/output
+            Vendor/mdk/build/output
+          key: vendor-${{ runner.os }}-${{ runner.arch }}-xcode${{ env.XCODE_VERSION }}-${{ hashFiles('Vendor/**/build*.sh') }}
+          restore-keys: |
+            vendor-${{ runner.os }}-${{ runner.arch }}-xcode${{ env.XCODE_VERSION }}-
+      - name: Build vendor frameworks (cache miss)
+        if: steps.vendor-cache.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          for script in Vendor/libmpv/build.sh Vendor/sqlcipher/build.sh Vendor/mdk/build.sh; do
+            if [ -f "$script" ]; then
+              echo "== $script =="
+              bash "$script"
+            else
+              echo "skip missing $script"
+            fi
+          done
+      - name: Inspect vendor outputs
+        run: |
+          find Vendor -maxdepth 4 -type d -name output -print 2>/dev/null || true
+          find Vendor -maxdepth 6 \( -name '*.xcframework' -o -name '*.framework' \) -print 2>/dev/null | head -100 || true
+      - name: Stub AppleRuntime Resources dirs (xcframework post-build fix)
+        run: |
+          for p in $(find Vendor -name AppleRuntime -type d 2>/dev/null); do mkdir -p "$p/Resources"; done
+          echo stubbed
+      - name: Resolve packages
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project Yingxia.xcodeproj \
+            -scheme "${{ matrix.scheme }}" \
+            -derivedDataPath "$XCODEBUILD_DERIVED_DATA_PATH"
+      - name: Stub AppleRuntime Resources dirs (post-resolve)
+        run: |
+          for p in $(find Vendor "$XCODEBUILD_DERIVED_DATA_PATH" -name AppleRuntime -type d 2>/dev/null); do mkdir -p "$p/Resources"; done
+          echo stubbed
+      - name: Build ${{ matrix.scheme }}
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Yingxia.xcodeproj \
+            -scheme "${{ matrix.scheme }}" \
+            -destination "${{ matrix.destination }}" \
+            -derivedDataPath "$XCODEBUILD_DERIVED_DATA_PATH" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build.log
+          echo "BUILD_EXIT=${PIPESTATUS[0]}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Show errors on failure
+        if: failure()
+        run: |
+          grep -E "error:|BUILD FAILED|The following build commands failed" build.log | head -200 || tail -200 build.log
