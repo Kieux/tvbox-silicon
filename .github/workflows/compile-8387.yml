@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(contains(github.ref_name, 'ios') && '{"include":[{"scheme":"TVBox-iOS","destination":"generic/platform=iOS"}]}' || contains(github.ref_name, 'tvos') && '{"include":[{"scheme":"TVBox-tvOS","destination":"generic/platform=tvOS"}]}' || '{"include":[{"scheme":"TVBox-macOS","destination":"platform=macOS"}]}') }}
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 300
     env:
       XCODE_VERSION: "26.6"
@@ -94,6 +94,7 @@ jobs:
             -destination "${{ matrix.destination }}" \
             -derivedDataPath "$XCODEBUILD_DERIVED_DATA_PATH" \
             -jobs 1 \
+                    OTHER_SWIFT_FLAGS="-Xfrontend -solver-scope-threshold=10000000" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
