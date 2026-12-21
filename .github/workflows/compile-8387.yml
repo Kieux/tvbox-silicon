@@ -93,7 +93,7 @@ jobs:
             -scheme "${{ matrix.scheme }}" \
             -destination "${{ matrix.destination }}" \
             -derivedDataPath "$XCODEBUILD_DERIVED_DATA_PATH" \
-            -jobs 2 \
+            -jobs 1 OTHER_SWIFT_FLAGS="-Xfrontend -solver-scope-threshold=10000000" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
