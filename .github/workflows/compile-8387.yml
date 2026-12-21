@@ -1,9 +1,13 @@
 name: compile-8387
 
 on:
-  push:
-    branches: [verify-8387]
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to compile
+        type: choice
+        options: [macOS, iOS, tvOS]
+        default: macOS
 
 permissions:
   contents: read
@@ -13,19 +17,13 @@ jobs:
     name: ${{ matrix.scheme }} (${{ matrix.destination }})
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - scheme: TVBox-macOS
-            destination: platform=macOS
-          - scheme: TVBox-iOS
-            destination: generic/platform=iOS
-          - scheme: TVBox-tvOS
-            destination: generic/platform=tvOS
+      matrix: ${{ fromJSON(inputs.platform == 'iOS' && '{"include":[{"scheme":"TVBox-iOS","destination":"generic/platform=iOS"}]}' || inputs.platform == 'tvOS' && '{"include":[{"scheme":"TVBox-tvOS","destination":"generic/platform=tvOS"}]}' || '{"include":[{"scheme":"TVBox-macOS","destination":"platform=macOS"}]}') }}
     runs-on: macos-26-intel
     timeout-minutes: 300
     env:
       XCODE_VERSION: "26.6"
       XCODEBUILD_DERIVED_DATA_PATH: ${{ github.workspace }}/DerivedData
+      AETHER: "0"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,16 +49,18 @@ jobs:
       - name: Cache vendor build outputs
         uses: actions/cache@v4
         with:
-          path: build
-          key: vendor-build-${{ runner.os }}-${{ runner.arch }}-xcode${{ env.XCODE_VERSION }}-${{ hashFiles('Scripts/build-apple-*.sh') }}
+          path: |
+            ~/Library/Caches/tvbox-*
+            build
+          key: vendor-build-${{ runner.os }}-${{ runner.arch }}-xcode${{ env.XCODE_VERSION }}-aether0-${{ hashFiles('Scripts/build-apple-*.sh') }}
           restore-keys: |
-            vendor-build-${{ runner.os }}-${{ runner.arch }}-xcode${{ env.XCODE_VERSION }}-
-      - name: Build vendor frameworks
+            vendor-build-${{ runner.os }}-${{ runner.arch }}-xcode${{ env.XCODE_VERSION }}-aether0-
+      - name: Build vendor frameworks (AETHER=0, retry once)
         run: |
           set -e
           for script in Scripts/build-apple-ffmpeg.sh Scripts/build-apple-libass.sh Scripts/build-apple-sherpa-onnx.sh Scripts/build-apple-mpv.sh Scripts/build-apple-aether.sh; do
             echo "== $script =="
-            bash "$script"
+            bash "$script" || { echo "retry $script"; bash "$script"; }
           done
       - name: Inspect vendor outputs
         run: |
