@@ -14,9 +14,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(contains(github.ref_name, 'ios') && '{"include":[{"scheme":"TVBox-iOS","destination":"generic/platform=iOS"}]}' || contains(github.ref_name, 'tvos') && '{"include":[{"scheme":"TVBox-tvOS","destination":"generic/platform=tvOS"}]}' || '{"include":[{"scheme":"TVBox-macOS","destination":"platform=macOS"}]}') }}
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 300
     env:
+      XCODE_VERSION: "26.6"
       XCODEBUILD_DERIVED_DATA_PATH: ${{ github.workspace }}/DerivedData
       AETHER: "0"
     steps:
@@ -27,11 +28,14 @@ jobs:
         run: |
           grep -n "MangaRepositoryEntry" App/MangaSourcesView.swift Sources/TVCore/MangaSources.swift | head -20
           git log --oneline -5
-      - name: Select newest Xcode 26
+      - name: Select Xcode ${{ env.XCODE_VERSION }}
         run: |
-          ls -d /Applications/Xcode*.app 2>/dev/null || true
-          XCODE_APP=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          if [ -n "$XCODE_APP" ]; then sudo xcode-select -s "$XCODE_APP/Contents/Developer"; fi
+          if [ ! -d "/Applications/Xcode_${XCODE_VERSION}.app" ]; then
+            echo "Available Xcode apps:"; ls -d /Applications/Xcode*.app 2>/dev/null || true
+            xcodebuild -version || true
+            exit 1
+          fi
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
           xcodebuild -version
       - name: Download Metal Toolchain
         run: |
@@ -45,9 +49,9 @@ jobs:
           path: |
             ~/Library/Caches/tvbox-*
             build
-          key: vendor-build-${{ runner.os }}-${{ runner.arch }}-macos15-aether0-${{ hashFiles('Scripts/build-apple-*.sh') }}
+          key: vendor-build-${{ runner.os }}-${{ runner.arch }}-xcode${{ env.XCODE_VERSION }}-aether0-${{ hashFiles('Scripts/build-apple-*.sh') }}
           restore-keys: |
-            vendor-build-${{ runner.os }}-${{ runner.arch }}-macos15-aether0-
+            vendor-build-${{ runner.os }}-${{ runner.arch }}-xcode${{ env.XCODE_VERSION }}-aether0-
       - name: Build vendor frameworks (AETHER=0, retry once)
         run: |
           set -e
@@ -62,7 +66,7 @@ jobs:
           path: |
             ~/Library/Caches/tvbox-*
             build
-          key: vendor-build-${{ runner.os }}-${{ runner.arch }}-macos15-aether0-${{ hashFiles('Scripts/build-apple-*.sh') }}
+          key: vendor-build-${{ runner.os }}-${{ runner.arch }}-xcode${{ env.XCODE_VERSION }}-aether0-${{ hashFiles('Scripts/build-apple-*.sh') }}
       - name: Inspect vendor outputs
         run: |
           ls -la Vendor || true
@@ -89,10 +93,11 @@ jobs:
             -scheme "${{ matrix.scheme }}" \
             -destination "${{ matrix.destination }}" \
             -derivedDataPath "$XCODEBUILD_DERIVED_DATA_PATH" \
-            -jobs 2 \
+            -jobs 1 \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
+            'OTHER_SWIFT_FLAGS=$(inherited) -Xfrontend -solver-disable-enumerate-supertypes' \
             2>&1 | tee build.log
           echo "BUILD_EXIT=${PIPESTATUS[0]}" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Show errors on failure
