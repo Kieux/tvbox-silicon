@@ -135,7 +135,7 @@ enum Secp256k1 {
 
     /// 32 big-endian bytes.
     static func bytes(_ a: Number) -> Data {
-        Data((0..<32).map { offset in UInt8(truncatingIfNeeded: a[3 - offset / 8] >> UInt64((7 - offset % 8) * 8)) })
+        var out: [UInt8] = []; out.reserveCapacity(32); for offset in 0..<32 { let limb: UInt64 = a[3 - offset / 8]; let shift: UInt64 = UInt64((7 - offset % 8) * 8); out.append(UInt8(truncatingIfNeeded: limb >> shift)) }; return Data(out)
     }
 
     static func isZero(_ a: Number) -> Bool { a.allSatisfy { $0 == 0 } }
