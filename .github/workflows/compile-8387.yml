@@ -1,13 +1,9 @@
 name: compile-8387
 
 on:
+  push:
+    branches: [verify-8387-macos, verify-8387-ios, verify-8387-tvos]
   workflow_dispatch:
-    inputs:
-      platform:
-        description: Platform to compile
-        type: choice
-        options: [macOS, iOS, tvOS]
-        default: macOS
 
 permissions:
   contents: read
@@ -17,7 +13,7 @@ jobs:
     name: ${{ matrix.scheme }} (${{ matrix.destination }})
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(inputs.platform == 'iOS' && '{"include":[{"scheme":"TVBox-iOS","destination":"generic/platform=iOS"}]}' || inputs.platform == 'tvOS' && '{"include":[{"scheme":"TVBox-tvOS","destination":"generic/platform=tvOS"}]}' || '{"include":[{"scheme":"TVBox-macOS","destination":"platform=macOS"}]}') }}
+      matrix: ${{ fromJSON(contains(github.ref_name, 'ios') && '{"include":[{"scheme":"TVBox-iOS","destination":"generic/platform=iOS"}]}' || contains(github.ref_name, 'tvos') && '{"include":[{"scheme":"TVBox-tvOS","destination":"generic/platform=tvOS"}]}' || '{"include":[{"scheme":"TVBox-macOS","destination":"platform=macOS"}]}') }}
     runs-on: macos-26-intel
     timeout-minutes: 300
     env:
