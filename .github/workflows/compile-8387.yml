@@ -15,11 +15,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - scheme: Yingxia
-            destination: generic/platform=macOS
-          - scheme: Yingxia_iOS
+          - scheme: TVBox-macOS
+            destination: platform=macOS
+          - scheme: TVBox-iOS
             destination: generic/platform=iOS
-          - scheme: Yingxia_tvOS
+          - scheme: TVBox-tvOS
             destination: generic/platform=tvOS
     runs-on: macos-26-intel
     timeout-minutes: 300
@@ -48,52 +48,43 @@ jobs:
           if ! xcodebuild -showComponent MetalToolchain 2>/dev/null | grep -qi installed; then
             xcodebuild -downloadComponent MetalToolchain || true
           fi
-      - name: Cache vendor frameworks
-        id: vendor-cache
+      - name: Cache vendor build outputs
         uses: actions/cache@v4
         with:
-          path: |
-            Vendor/libmpv/build/output
-            Vendor/sqlcipher/build/output
-            Vendor/mdk/build/output
-          key: vendor-${{ runner.os }}-${{ runner.arch }}-xcode${{ env.XCODE_VERSION }}-${{ hashFiles('Vendor/**/build*.sh') }}
+          path: build
+          key: vendor-build-${{ runner.os }}-${{ runner.arch }}-xcode${{ env.XCODE_VERSION }}-${{ hashFiles('Scripts/build-apple-*.sh') }}
           restore-keys: |
-            vendor-${{ runner.os }}-${{ runner.arch }}-xcode${{ env.XCODE_VERSION }}-
-      - name: Build vendor frameworks (cache miss)
-        if: steps.vendor-cache.outputs.cache-hit != 'true'
+            vendor-build-${{ runner.os }}-${{ runner.arch }}-xcode${{ env.XCODE_VERSION }}-
+      - name: Build vendor frameworks
         run: |
           set -e
-          for script in Vendor/libmpv/build.sh Vendor/sqlcipher/build.sh Vendor/mdk/build.sh; do
-            if [ -f "$script" ]; then
-              echo "== $script =="
-              bash "$script"
-            else
-              echo "skip missing $script"
-            fi
+          for script in Scripts/build-apple-ffmpeg.sh Scripts/build-apple-libass.sh Scripts/build-apple-sherpa-onnx.sh Scripts/build-apple-mpv.sh Scripts/build-apple-aether.sh; do
+            echo "== $script =="
+            bash "$script"
           done
       - name: Inspect vendor outputs
         run: |
-          find Vendor -maxdepth 4 -type d -name output -print 2>/dev/null || true
-          find Vendor -maxdepth 6 \( -name '*.xcframework' -o -name '*.framework' \) -print 2>/dev/null | head -100 || true
+          ls -la Vendor || true
+          find Vendor build -maxdepth 4 \( -name '*.xcframework' -o -name '*.framework' \) -print 2>/dev/null | head -100 || true
       - name: Stub AppleRuntime Resources dirs (xcframework post-build fix)
         run: |
-          for p in $(find Vendor -name AppleRuntime -type d 2>/dev/null); do mkdir -p "$p/Resources"; done
+          for p in $(find Vendor build -name AppleRuntime -type d 2>/dev/null); do mkdir -p "$p/Resources"; done
           echo stubbed
       - name: Resolve packages
         run: |
           xcodebuild -resolvePackageDependencies \
-            -project Yingxia.xcodeproj \
+            -project TVBox.xcodeproj \
             -scheme "${{ matrix.scheme }}" \
             -derivedDataPath "$XCODEBUILD_DERIVED_DATA_PATH"
       - name: Stub AppleRuntime Resources dirs (post-resolve)
         run: |
-          for p in $(find Vendor "$XCODEBUILD_DERIVED_DATA_PATH" -name AppleRuntime -type d 2>/dev/null); do mkdir -p "$p/Resources"; done
+          for p in $(find Vendor build "$XCODEBUILD_DERIVED_DATA_PATH" -name AppleRuntime -type d 2>/dev/null); do mkdir -p "$p/Resources"; done
           echo stubbed
       - name: Build ${{ matrix.scheme }}
         run: |
           set -o pipefail
           xcodebuild build \
-            -project Yingxia.xcodeproj \
+            -project TVBox.xcodeproj \
             -scheme "${{ matrix.scheme }}" \
             -destination "${{ matrix.destination }}" \
             -derivedDataPath "$XCODEBUILD_DERIVED_DATA_PATH" \
