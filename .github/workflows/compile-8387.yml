@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(contains(github.ref_name, 'ios') && '{"include":[{"scheme":"TVBox-iOS","destination":"generic/platform=iOS"}]}' || contains(github.ref_name, 'tvos') && '{"include":[{"scheme":"TVBox-tvOS","destination":"generic/platform=tvOS"}]}' || '{"include":[{"scheme":"TVBox-macOS","destination":"platform=macOS"}]}') }}
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 300
     env:
       XCODE_VERSION: "26.6"
