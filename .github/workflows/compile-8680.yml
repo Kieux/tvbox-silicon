@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 jobs:
   compile:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -18,8 +18,13 @@ jobs:
             *-macos) echo "DESTINATION=platform=macOS" >> "$GITHUB_ENV"; echo "PLATFORM=macos" >> "$GITHUB_ENV";;
             *) echo "unknown branch ${GITHUB_REF_NAME}"; exit 1;;
           esac
-      - name: Xcode version
-        run: xcodebuild -version
+      - name: Select latest Xcode
+        run: |
+          ls /Applications | grep -i xcode || true
+          LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1)
+          echo "using $LATEST"
+          sudo xcode-select -s "$LATEST/Contents/Developer"
+          xcodebuild -version
       - name: Restore SwiftPM cache
         uses: actions/cache/restore@v4
         with:
@@ -35,10 +40,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: /tmp/dd
-          key: dd-8680-${{ env.PLATFORM }}-${{ github.sha }}
+          key: dd-8680m15-${{ env.PLATFORM }}-${{ github.sha }}
           restore-keys: |
-            dd-8680-${{ env.PLATFORM }}-
-            dd-8387-${{ env.PLATFORM }}-
+            dd-8680m15-${{ env.PLATFORM }}-
       - name: Build
         run: |
           set -o pipefail
@@ -59,4 +63,4 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: /tmp/dd
-          key: dd-8680-${{ env.PLATFORM }}-${{ github.sha }}
+          key: dd-8680m15-${{ env.PLATFORM }}-${{ github.sha }}
