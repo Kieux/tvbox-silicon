@@ -1,0 +1,62 @@
+name: compile-8680
+on:
+  push:
+    branches:
+      - verify-8680-*
+  workflow_dispatch:
+jobs:
+  compile:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select platform from branch
+        run: |
+          case "${GITHUB_REF_NAME}" in
+            *-ios) echo "DESTINATION=generic/platform=iOS" >> "$GITHUB_ENV"; echo "PLATFORM=ios" >> "$GITHUB_ENV";;
+            *-tvos) echo "DESTINATION=generic/platform=tvOS" >> "$GITHUB_ENV"; echo "PLATFORM=tvos" >> "$GITHUB_ENV";;
+            *-macos) echo "DESTINATION=platform=macOS" >> "$GITHUB_ENV"; echo "PLATFORM=macos" >> "$GITHUB_ENV";;
+            *) echo "unknown branch ${GITHUB_REF_NAME}"; exit 1;;
+          esac
+      - name: Xcode version
+        run: xcodebuild -version
+      - name: Restore SwiftPM cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/org.swift.swiftpm
+          key: spm-8680-${{ env.PLATFORM }}-${{ hashFiles('**/Package.resolved') }}
+          restore-keys: |
+            spm-8680-${{ env.PLATFORM }}-
+            spm-8387-${{ env.PLATFORM }}-
+            spm-8387-
+      - name: Restore DerivedData cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/dd
+          key: dd-8680-${{ env.PLATFORM }}-${{ github.sha }}
+          restore-keys: |
+            dd-8680-${{ env.PLATFORM }}-
+            dd-8387-${{ env.PLATFORM }}-
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build -project tvbox.xcodeproj -scheme tvbox -configuration Release -destination "$DESTINATION" -derivedDataPath /tmp/dd -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" ENABLE_PREVIEWS=NO 2>&1 | tee /tmp/build.log | tail -n 50
+      - name: Errors and warnings summary
+        if: always()
+        run: grep -E "(error:|warning:|BUILD)" /tmp/build.log | tail -n 100 || true
+      - name: Save SwiftPM cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/org.swift.swiftpm
+          key: spm-8680-${{ env.PLATFORM }}-${{ hashFiles('**/Package.resolved') }}
+      - name: Save DerivedData cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/dd
+          key: dd-8680-${{ env.PLATFORM }}-${{ github.sha }}
