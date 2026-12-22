@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 jobs:
   compile:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -15,30 +15,31 @@ jobs:
           case "${GITHUB_REF_NAME}" in
             *-ios) echo "DESTINATION=generic/platform=iOS" >> "$GITHUB_ENV"; echo "PLATFORM=ios" >> "$GITHUB_ENV";;
             *-tvos) echo "DESTINATION=generic/platform=tvOS" >> "$GITHUB_ENV"; echo "PLATFORM=tvos" >> "$GITHUB_ENV";;
-            *-macos) echo "DESTINATION=platform=macOS" >> "$GITHUB_ENV"; echo "PLATFORM=macos" >> "$GITHUB_ENV";;
+            *-macos) echo "DESTINATION=platform=macOS,arch=arm64" >> "$GITHUB_ENV"; echo "PLATFORM=macos" >> "$GITHUB_ENV";;
             *) echo "unknown branch ${GITHUB_REF_NAME}"; exit 1;;
           esac
       - name: Xcode version
-        run: xcodebuild -version
+        run: |
+          uname -m
+          xcodebuild -version
       - name: Restore SwiftPM cache
         uses: actions/cache/restore@v4
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/org.swift.swiftpm
-          key: spm-8680-${{ env.PLATFORM }}-${{ hashFiles('**/Package.resolved') }}
+          key: spm-8680intel-${{ env.PLATFORM }}-${{ hashFiles('**/Package.resolved') }}
           restore-keys: |
-            spm-8680-${{ env.PLATFORM }}-
+            spm-8680intel-${{ env.PLATFORM }}-
             spm-8387-${{ env.PLATFORM }}-
             spm-8387-
       - name: Restore DerivedData cache
         uses: actions/cache/restore@v4
         with:
           path: /tmp/dd
-          key: dd-8680-${{ env.PLATFORM }}-${{ github.sha }}
+          key: dd-8680intel-${{ env.PLATFORM }}-${{ github.sha }}
           restore-keys: |
-            dd-8680-${{ env.PLATFORM }}-
-            dd-8387-${{ env.PLATFORM }}-
+            dd-8680intel-${{ env.PLATFORM }}-
       - name: Build
         run: |
           set -o pipefail
@@ -53,10 +54,10 @@ jobs:
           path: |
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/org.swift.swiftpm
-          key: spm-8680-${{ env.PLATFORM }}-${{ hashFiles('**/Package.resolved') }}
+          key: spm-8680intel-${{ env.PLATFORM }}-${{ hashFiles('**/Package.resolved') }}
       - name: Save DerivedData cache
         if: always()
         uses: actions/cache/save@v4
         with:
           path: /tmp/dd
-          key: dd-8680-${{ env.PLATFORM }}-${{ github.sha }}
+          key: dd-8680intel-${{ env.PLATFORM }}-${{ github.sha }}
