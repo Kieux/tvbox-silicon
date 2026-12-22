@@ -1,78 +1,95 @@
-# Build verification for PR #8680, one platform per branch:
-#   verify-8680-ios / verify-8680-tvos / verify-8680-macos
-# Same recipe as compile-8387 (macos-26-intel, vendor scripts, -jobs 1).
 name: compile-8680
 
 on:
   push:
-    branches:
-      - verify-8680-ios
-      - verify-8680-tvos
-      - verify-8680-macos
+    branches: [verify-8680-macos, verify-8680-ios, verify-8680-tvos]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  build:
+  compile:
+    name: ${{ matrix.scheme }} (${{ matrix.destination }})
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(contains(github.ref_name, 'ios') && '{"include":[{"scheme":"TVBox-iOS","destination":"generic/platform=iOS"}]}' || contains(github.ref_name, 'tvos') && '{"include":[{"scheme":"TVBox-tvOS","destination":"generic/platform=tvOS"}]}' || '{"include":[{"scheme":"TVBox-macOS","destination":"generic/platform=macOS"}]}') }}
     runs-on: macos-26-intel
     timeout-minutes: 300
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(github.ref_name == 'verify-8680-ios' && '[{"platform":"ios","scheme":"TVBox-iOS","destination":"generic/platform=iOS"}]' || github.ref_name == 'verify-8680-tvos' && '[{"platform":"tvos","scheme":"TVBox-tvOS","destination":"generic/platform=tvOS"}]' || '[{"platform":"macos","scheme":"TVBox-macOS","destination":"generic/platform=macOS"}]') }}
-    name: build (${{ matrix.platform }})
+      XCODE_VERSION: "26.6"
+      XCODEBUILD_DERIVED_DATA_PATH: ${{ github.workspace }}/DerivedData
+      AETHER: "0"
     steps:
       - uses: actions/checkout@v4
         with:
           lfs: true
-      - name: Confirm the change under test is present
+      - name: Confirm lyrics fullscreen change is present
         run: |
+          grep -n "panel == .lyrics" App/MusicNowPlayingScreen.swift | head -20
           git log --oneline -5
-          grep -n "panel == .lyrics" App/MusicNowPlayingScreen.swift
-      - name: Toolchain
+      - name: Select Xcode ${{ env.XCODE_VERSION }}
         run: |
+          if [ ! -d "/Applications/Xcode_${XCODE_VERSION}.app" ]; then
+            echo "Available Xcode apps:"; ls -d /Applications/Xcode*.app 2>/dev/null || true
+            xcodebuild -version || true
+            exit 1
+          fi
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
           xcodebuild -version
-          swift --version
-          df -h /
-      - name: Restore vendor cache
-        id: vendor-cache
+      - name: Download Metal Toolchain
+        run: |
+          if ! xcodebuild -showComponent MetalToolchain 2>/dev/null | grep -qi installed; then
+            xcodebuild -downloadComponent MetalToolchain || true
+          fi
+      - name: Cache vendor build outputs
         uses: actions/cache@v4
         with:
           path: |
-            Vendor/FFmpeg/FFmpeg.xcframework
-            Vendor/LibASS/LibASS.xcframework
-            Vendor/MPV/MPV.xcframework
-            Vendor/SherpaOnnx/SherpaOnnx.xcframework
-          key: vendor-${{ hashFiles('Scripts/build-ffmpeg.sh', 'Scripts/build-mpv.sh', 'Scripts/build-sherpa.sh') }}
-      - name: Build vendor frameworks (cache miss)
-        if: steps.vendor-cache.outputs.cache-hit != 'true'
-        run: |
-          ./Scripts/build-ffmpeg.sh
-          ./Scripts/build-mpv.sh
-          ./Scripts/build-sherpa.sh
-      - name: Vendor frameworks present
-        run: ls Vendor/*/ *.xcframework 2>/dev/null; ls -d Vendor/*/*.xcframework
-      - name: Restore DerivedData cache
-        uses: actions/cache@v4
-        with:
-          path: ~/Library/Developer/Xcode/DerivedData
-          key: derived-8680-${{ matrix.platform }}-${{ hashFiles('Packages/TVCore/Package.swift', 'project.yml') }}
+            ~/Library/Caches/tvbox-*
+            build
+          key: vendor-build-${{ runner.os }}-${{ runner.arch }}-xcode${{ env.XCODE_VERSION }}-aether0-${{ hashFiles('Scripts/build-apple-*.sh', 'Vendor/**/*.md') }}
           restore-keys: |
-            derived-8680-${{ matrix.platform }}-
-            derived-8387-${{ matrix.platform }}-
-      - name: Build ${{ matrix.platform }}
+            vendor-build-${{ runner.os }}-${{ runner.arch }}-xcode${{ env.XCODE_VERSION }}-aether0-
+      - name: Build vendor frameworks (AETHER=0, retry once)
+        run: |
+          set -e
+          for script in Scripts/build-apple-ffmpeg.sh Scripts/build-apple-libass.sh Scripts/build-apple-sherpa.sh Scripts/build-apple-mpv.sh; do
+            echo "== $script =="
+            bash "$script" || { echo "retry $script"; bash "$script"; }
+          done
+      - name: Inspect vendor outputs
+        run: |
+          ls -la Vendor || true
+          find Vendor build -maxdepth 4 \( -name '*.xcframework' -o -name '*.framework' \) -print 2>/dev/null | head -100
+      - name: Stub AppleRuntime Resources dirs (xcframework post-build fix)
+        run: |
+          for p in $(find Vendor build -name AppleRuntime -type d 2>/dev/null); do mkdir -p "$p/Resources"; done
+          echo stubbed
+      - name: Resolve packages
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project TVBox.xcodeproj \
+            -scheme "${{ matrix.scheme }}" \
+            -derivedDataPath "$XCODEBUILD_DERIVED_DATA_PATH"
+      - name: Stub AppleRuntime Resources dirs (post-resolve)
+        run: |
+          for p in $(find Vendor build "$XCODEBUILD_DERIVED_DATA_PATH" -name AppleRuntime -type d 2>/dev/null); do mkdir -p "$p/Resources"; done
+          echo stubbed
+      - name: Build ${{ matrix.scheme }}
         run: |
           set -o pipefail
           xcodebuild build \
-            -project tvbox.xcodeproj \
+            -project TVBox.xcodeproj \
             -scheme "${{ matrix.scheme }}" \
-            -configuration Release \
-            -destination '${{ matrix.destination }}' \
-            -jobs 1 \
-            CODE_SIGNING_ALLOWED=NO \
-            OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -solver-threshold=2000000' \
-            2>&1 | tee build.log | tail -n 40
-      - name: Show errors
+            -destination "${{ matrix.destination }}" \
+            -derivedDataPath "$XCODEBUILD_DERIVED_DATA_PATH" \
+            -jobs 1 OTHER_SWIFT_FLAGS="-Xfrontend -solver-scope-threshold=10000000" CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build.log
+          echo "BUILD_EXIT=${PIPESTATUS[0]}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Show errors on failure
         if: failure()
-        run: grep -E "error:" build.log | head -n 60 || true
+        run: |
+          grep -E "error:|BUILD FAILED|The following build commands failed" build.log | head -200 || tail -200 build.log
