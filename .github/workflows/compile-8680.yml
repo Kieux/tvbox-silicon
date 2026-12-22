@@ -1,63 +1,78 @@
+# Build verification for PR #8680, one platform per branch:
+#   verify-8680-ios / verify-8680-tvos / verify-8680-macos
+# Same recipe as compile-8387 (macos-26-intel, vendor scripts, -jobs 1).
 name: compile-8680
+
 on:
   push:
     branches:
-      - verify-8680-*
+      - verify-8680-ios
+      - verify-8680-tvos
+      - verify-8680-macos
   workflow_dispatch:
+
 jobs:
-  compile:
+  build:
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    timeout-minutes: 300
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(github.ref_name == 'verify-8680-ios' && '[{"platform":"ios","scheme":"TVBox-iOS","destination":"generic/platform=iOS"}]' || github.ref_name == 'verify-8680-tvos' && '[{"platform":"tvos","scheme":"TVBox-tvOS","destination":"generic/platform=tvOS"}]' || '[{"platform":"macos","scheme":"TVBox-macOS","destination":"generic/platform=macOS"}]') }}
+    name: build (${{ matrix.platform }})
     steps:
       - uses: actions/checkout@v4
-      - name: Select platform from branch
+        with:
+          lfs: true
+      - name: Confirm the change under test is present
         run: |
-          case "${GITHUB_REF_NAME}" in
-            *-ios) echo "DESTINATION=generic/platform=iOS" >> "$GITHUB_ENV"; echo "PLATFORM=ios" >> "$GITHUB_ENV";;
-            *-tvos) echo "DESTINATION=generic/platform=tvOS" >> "$GITHUB_ENV"; echo "PLATFORM=tvos" >> "$GITHUB_ENV";;
-            *-macos) echo "DESTINATION=platform=macOS,arch=arm64" >> "$GITHUB_ENV"; echo "PLATFORM=macos" >> "$GITHUB_ENV";;
-            *) echo "unknown branch ${GITHUB_REF_NAME}"; exit 1;;
-          esac
-      - name: Xcode version
+          git log --oneline -5
+          grep -n "panel == .lyrics" App/MusicNowPlayingScreen.swift
+      - name: Toolchain
         run: |
-          uname -m
           xcodebuild -version
-      - name: Restore SwiftPM cache
-        uses: actions/cache/restore@v4
+          swift --version
+          df -h /
+      - name: Restore vendor cache
+        id: vendor-cache
+        uses: actions/cache@v4
         with:
           path: |
-            ~/Library/Caches/org.swift.swiftpm
-            ~/Library/org.swift.swiftpm
-          key: spm-8680intel-${{ env.PLATFORM }}-${{ hashFiles('**/Package.resolved') }}
-          restore-keys: |
-            spm-8680intel-${{ env.PLATFORM }}-
-            spm-8387-${{ env.PLATFORM }}-
-            spm-8387-
+            Vendor/FFmpeg/FFmpeg.xcframework
+            Vendor/LibASS/LibASS.xcframework
+            Vendor/MPV/MPV.xcframework
+            Vendor/SherpaOnnx/SherpaOnnx.xcframework
+          key: vendor-${{ hashFiles('Scripts/build-ffmpeg.sh', 'Scripts/build-mpv.sh', 'Scripts/build-sherpa.sh') }}
+      - name: Build vendor frameworks (cache miss)
+        if: steps.vendor-cache.outputs.cache-hit != 'true'
+        run: |
+          ./Scripts/build-ffmpeg.sh
+          ./Scripts/build-mpv.sh
+          ./Scripts/build-sherpa.sh
+      - name: Vendor frameworks present
+        run: ls Vendor/*/ *.xcframework 2>/dev/null; ls -d Vendor/*/*.xcframework
       - name: Restore DerivedData cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache@v4
         with:
-          path: /tmp/dd
-          key: dd-8680intel-${{ env.PLATFORM }}-${{ github.sha }}
+          path: ~/Library/Developer/Xcode/DerivedData
+          key: derived-8680-${{ matrix.platform }}-${{ hashFiles('Packages/TVCore/Package.swift', 'project.yml') }}
           restore-keys: |
-            dd-8680intel-${{ env.PLATFORM }}-
-      - name: Build
+            derived-8680-${{ matrix.platform }}-
+            derived-8387-${{ matrix.platform }}-
+      - name: Build ${{ matrix.platform }}
         run: |
           set -o pipefail
-          xcodebuild build -project tvbox.xcodeproj -scheme tvbox -configuration Release -destination "$DESTINATION" -derivedDataPath /tmp/dd -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" ENABLE_PREVIEWS=NO 2>&1 | tee /tmp/build.log | tail -n 50
-      - name: Errors and warnings summary
-        if: always()
-        run: grep -E "(error:|warning:|BUILD)" /tmp/build.log | tail -n 100 || true
-      - name: Save SwiftPM cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ~/Library/Caches/org.swift.swiftpm
-            ~/Library/org.swift.swiftpm
-          key: spm-8680intel-${{ env.PLATFORM }}-${{ hashFiles('**/Package.resolved') }}
-      - name: Save DerivedData cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: /tmp/dd
-          key: dd-8680intel-${{ env.PLATFORM }}-${{ github.sha }}
+          xcodebuild build \
+            -project tvbox.xcodeproj \
+            -scheme "${{ matrix.scheme }}" \
+            -configuration Release \
+            -destination '${{ matrix.destination }}' \
+            -jobs 1 \
+            CODE_SIGNING_ALLOWED=NO \
+            OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -solver-threshold=2000000' \
+            2>&1 | tee build.log | tail -n 40
+      - name: Show errors
+        if: failure()
+        run: grep -E "error:" build.log | head -n 60 || true
