@@ -54,7 +54,7 @@ jobs:
       - name: Build vendor frameworks (AETHER=0, retry once)
         run: |
           set -e
-          for script in Scripts/build-apple-ffmpeg.sh Scripts/build-apple-libass.sh Scripts/build-apple-sherpa.sh Scripts/build-apple-mpv.sh; do
+          for script in Scripts/build-apple-ffmpeg.sh Scripts/build-apple-libass.sh Scripts/build-apple-sherpa-onnx.sh Scripts/build-apple-mpv.sh; do
             echo "== $script =="
             bash "$script" || { echo "retry $script"; bash "$script"; }
           done
