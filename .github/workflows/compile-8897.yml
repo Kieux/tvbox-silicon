@@ -11,18 +11,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    name: ${{ matrix.label }}
+    name: macOS+iOS+tvOS
     runs-on: macos-26-intel
     timeout-minutes: 300
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {label: iOS, scheme: TVBox-iOS, destination: 'generic/platform=iOS Simulator', vendor: ios}
-          - {label: tvOS, scheme: TVBox-tvOS, destination: 'generic/platform=tvOS Simulator', vendor: tvos}
-          - {label: macOS, scheme: TVBox-macOS, destination: 'generic/platform=macOS', vendor: macos}
     steps:
       - uses: actions/checkout@v4
       - name: Confirm PR code present
@@ -33,13 +26,13 @@ jobs:
         run: |
           ls /Applications | grep -i xcode
           xcodebuild -version
-          xcrun --sdk macosx --show-sdk-version
-      - name: Build vendor frameworks
-        run: bash vendor/scripts/build-frameworks.sh ${{ matrix.vendor }}
-      - name: Build
+      - name: Install tools
+        run: brew install cmake ninja meson nasm pkg-config || true
+      - name: Verify three platforms
         run: |
           set -o pipefail
-          xcodebuild -project TVBox.xcodeproj -scheme "${{ matrix.scheme }}" -destination "${{ matrix.destination }}" -configuration Debug CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E "error:|warning:|BUILD" | tail -50
+          bash Scripts/verify.sh 2>&1 | tee build.log | grep -E "^==>|error:|BUILD|verify:" | tail -100
       - name: Error summary
         if: failure()
-        run: grep -E "error:" build.log | sort -u | head -60 || tail -100 build.log
+        run: |
+          grep -E "^==>|error:" build.log | tail -80 || tail -100 build.log
