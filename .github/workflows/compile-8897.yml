@@ -1,0 +1,47 @@
+name: compile-8897
+on:
+  push:
+    branches: [verify-8897]
+    paths: ['.github/workflows/compile-8897.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: compile-8897-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: ${{ matrix.label }}
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {label: iOS, scheme: tvbox, destination: 'generic/platform=iOS Simulator'}
+          - {label: tvOS, scheme: tvbox-tvOS, destination: 'generic/platform=tvOS Simulator'}
+          - {label: macOS, scheme: tvbox-macOS, destination: 'platform=macOS'}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm PR code present
+        run: |
+          grep -n "lyricsFade\|fadedLyrics\|lyricsControlsVisible\|handleTap" tvbox/Views/Music/MusicLyricsView.swift | head -20
+          git log --oneline -3
+      - name: Select Xcode
+        run: |
+          ls /Applications | grep -i xcode
+          sudo xcode-select -s /Applications/Xcode_26.4.1.app || sudo xcode-select -s /Applications/Xcode_26.4.app || sudo xcode-select -s /Applications/Xcode_26.3.app || sudo xcode-select -s /Applications/Xcode_26.2.app || sudo xcode-select -s /Applications/Xcode_26.1.1.app || sudo xcode-select -s /Applications/Xcode_26.0.1.app || true
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+      - name: Show destinations
+        run: xcodebuild -project tvbox.xcodeproj -scheme "${{ matrix.scheme }}" -showdestinations || true
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -project tvbox.xcodeproj -scheme "${{ matrix.scheme }}" -destination "${{ matrix.destination }}" -configuration Debug CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | tail -50
+      - name: Upload log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ matrix.label }}
+          path: build.log
