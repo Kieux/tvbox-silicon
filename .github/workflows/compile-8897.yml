@@ -16,6 +16,8 @@ jobs:
     timeout-minutes: 300
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
     steps:
       - uses: actions/checkout@v4
       - name: Confirm PR code present
@@ -26,8 +28,14 @@ jobs:
         run: |
           ls /Applications | grep -i xcode
           xcodebuild -version
-      - name: Install tools
-        run: brew install cmake ninja meson nasm pkg-config || true
+      - name: Install missing tools
+        run: |
+          for t in cmake ninja meson nasm pkg-config python3; do command -v $t || echo "missing: $t"; done
+          command -v meson >/dev/null || python3 -m pip install --break-system-packages meson || brew install meson
+          command -v nasm >/dev/null || brew install nasm
+          command -v pkg-config >/dev/null || brew install pkgconf
+          command -v ninja >/dev/null || brew install ninja
+          for t in cmake ninja meson nasm pkg-config; do command -v $t; done
       - name: Verify three platforms
         run: |
           set -o pipefail
