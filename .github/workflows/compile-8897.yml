@@ -12,10 +12,9 @@ concurrency:
 jobs:
   build:
     name: macOS+iOS+tvOS
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 300
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
     steps:
@@ -27,7 +26,10 @@ jobs:
       - name: Select Xcode
         run: |
           ls /Applications | grep -i xcode
-          xcodebuild -version
+          XAPP=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          echo "using $XAPP"
+          echo "DEVELOPER_DIR=$XAPP/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$XAPP/Contents/Developer" xcodebuild -version
       - name: Install missing tools
         run: |
           for t in cmake ninja meson nasm pkg-config python3; do command -v $t || echo "missing: $t"; done
