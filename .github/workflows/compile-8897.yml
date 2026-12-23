@@ -12,10 +12,10 @@ concurrency:
 jobs:
   build:
     name: ${{ matrix.label }}
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 300
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     strategy:
       fail-fast: false
       matrix:
