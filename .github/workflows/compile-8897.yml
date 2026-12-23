@@ -24,13 +24,17 @@ jobs:
         run: |
           grep -n "lyricsFade\|fadedLyrics\|lyricsControlsVisible\|handleTap" App/Shared/Features/Music/Views/MusicLyricsView.swift | head -20
           git log --oneline -3
-      - name: Select Xcode
+      - name: Select Xcode and Metal toolchain
         run: |
           ls /Applications | grep -i xcode
-          XAPP=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          XAPP=/Applications/Xcode_26.3.app
+          [ -d "$XAPP" ] || XAPP=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
           echo "using $XAPP"
           echo "DEVELOPER_DIR=$XAPP/Contents/Developer" >> "$GITHUB_ENV"
-          DEVELOPER_DIR="$XAPP/Contents/Developer" xcodebuild -version
+          export DEVELOPER_DIR="$XAPP/Contents/Developer"
+          xcodebuild -version
+          xcodebuild -downloadComponent MetalToolchain || true
+          xcrun metal --version || true
       - name: Install missing tools
         run: |
           for t in cmake ninja meson nasm pkg-config python3; do command -v $t || echo "missing: $t"; done
