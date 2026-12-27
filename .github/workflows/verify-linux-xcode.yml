@@ -1,0 +1,32 @@
+name: verify-linux-xcode
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - verify-linux-xcode
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    name: Build TVBox-iOS on ARM64 Linux
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build iOS app with xcodebuild on Linux
+        uses: owngoal-dev/xcodebuild-linux-action-arm64@v1
+        with:
+          prepare-swiftpm: true
+          command: |
+            cd /work/workspace
+            xcodebuild \
+              -project TVBox.xcodeproj \
+              -scheme TVBox-iOS \
+              -configuration Debug \
+              -destination 'generic/platform=iOS' \
+              -derivedDataPath /work/workspace/.derived-verify \
+              CODE_SIGNING_ALLOWED=NO \
+              build
